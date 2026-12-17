@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secondhand among Friends · at Josy, Zurich</title>
+<meta name="description" content="A curated second-hand shop for clothes with a story. At Josy, the circular economy department of the city of Zurich.">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css?v=1">
+</head>
+<body>
+<header class="nav">
+  <a href="#home" class="brand" aria-label="Secondhand among Friends – home"><img src="img/logo.svg" alt="Secondhand among Friends"></a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">menu</button>
+  <nav id="menu">
+    <a href="#browse" data-nav="browse">browse</a>
+    <a href="#owner" data-nav="owner">become an owner</a>
+    <a href="#visit" data-nav="visit">visit</a>
+  </nav>
+</header>
+
+<main>
+<!-- HOME -->
+<section id="v-home" class="view">
+  <div class="hero">
+    <div class="hero-text">
+      <h1>come<br>by.</h1>
+      <p class="lead">A curated second-hand shop for clothes with a story. Shop pre-loved pieces – or bring your own.</p>
+      <div class="btns"><a class="btn dark" href="#browse">browse pieces</a><a class="btn rosa" href="#owner">become an owner</a></div>
+      <p class="small">opening · sat 6 february 2027 · at josy, zurich</p>
+    </div>
+    <div class="hero-art"><img src="img/art-kunden.jpg" alt=""></div>
+  </div>
+  <div class="band"><span>second-hand</span><i></i><span>upcycling</span><i></i><span>repairs with flick-it</span><i></i><span>embroidery</span><i></i><span>handmade</span><i></i><span>less pieces. more identity.</span></div>
+  <div class="wrap">
+    <h2>every piece has a story.</h2>
+    <div class="story">
+      <p>Friends bring the pieces they loved and tell us where they wore them. That story travels on the label until the piece finds its next owner.</p>
+      <p>What doesn't sell lives on through upcycling – rethought, not just re-sewn. Small repairs, embroidery and handmade one-offs complete the shop.</p>
+    </div>
+    <div class="cards">
+      <a class="card" href="#owner"><img src="img/art-owner.jpg" alt=""><div class="card-b"><span class="tag rosa">become an owner</span><p>Bring up to 20 pieces you loved. 80 % of the sale price goes to you.</p><span class="more">more →</span></div></a>
+      <a class="card" href="#browse"><img src="img/art-kunden.jpg" alt=""><div class="card-b"><span class="tag blue">come by</span><p>Shop curated pre-loved pieces, repairs, embroidery &amp; more.</p><span class="more">browse →</span></div></a>
+      <a class="card" href="#visit"><img src="img/art-studis.jpg" alt=""><div class="card-b"><span class="tag lime">visit</span><p>At Josy, Neue Hard 10, Zurich. Wed + Fri 1–7 pm · Sat 9.30–5.</p><span class="more">how to get there →</span></div></a>
+    </div>
+  </div>
+</section>
+
+<!-- BROWSE -->
+<section id="v-browse" class="view" hidden>
+  <div class="wrap">
+    <h1 class="page">browse.</h1>
+    <p class="lead">Pieces you can find at Josy right now. Everything is one of a kind.</p>
+    <div class="filters" id="filters"></div>
+    <div class="grid" id="grid"><p class="small">loading pieces …</p></div>
+  </div>
+</section>
+
+<!-- BECOME AN OWNER -->
+<section id="v-owner" class="view" hidden>
+  <div class="wrap two">
+    <div>
+      <h1 class="page">pass<br>it on.</h1>
+      <p class="lead">Bring the pieces you loved. We help you with the price and pass their story on.</p>
+      <table class="facts">
+        <tr><th>pieces</th><td>up to 20</td></tr>
+        <tr><th>flat fee</th><td>CHF 50</td></tr>
+        <tr><th>for you</th><td>80 % of the sale price</td></tr>
+        <tr><th>runs</th><td>4 weeks</td></tr>
+        <tr><th>unsold</th><td>take back or upcycle – 20 % for you</td></tr>
+        <tr><th>drop-off</th><td>last saturday of the month</td></tr>
+      </table>
+      <p class="small">All details are in our <a href="owner-agreement.pdf" target="_blank" rel="noopener">owner agreement</a>.</p>
+    </div>
+    <form id="ownerForm" class="form" novalidate>
+      <h3>sign up</h3>
+      <div class="row2"><label>first name *<input id="f-vorname" autocomplete="given-name" required></label><label>last name<input id="f-nachname" autocomplete="family-name"></label></div>
+      <label>e-mail *<input id="f-email" type="email" autocomplete="email" required></label>
+      <div class="row2"><label>phone<input id="f-telefon" type="tel" autocomplete="tel"></label><label>instagram<input id="f-instagram" placeholder="@"></label></div>
+      <label>preferred month<select id="f-monat"></select></label>
+      <fieldset><legend>size – tops</legend><div class="chips" data-size="oben"></div></fieldset>
+      <fieldset><legend>size – trousers &amp; skirts</legend><div class="chips" data-size="unten"></div></fieldset>
+      <label>anything else?<textarea id="f-nachricht" rows="3"></textarea></label>
+      <input id="f-website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="check"><input id="f-ok" type="checkbox"> I have read the <a href="owner-agreement.pdf" target="_blank" rel="noopener">owner agreement</a> and agree to it.</label>
+      <p class="err" id="formErr" role="alert"></p>
+      <button class="btn dark" id="formBtn" type="submit">send</button>
+    </form>
+    <div id="formDone" class="form done" hidden><h3>thank you!</h3><p>Your sign-up has reached us. We'll get back to you by e-mail.</p></div>
+  </div>
+</section>
+
+<!-- VISIT -->
+<section id="v-visit" class="view" hidden>
+  <div class="visit">
+    <div>
+      <h1 class="page">visit us.</h1>
+      <p class="lead">At Josy, the circular economy department of the city of Zurich.</p>
+      <p class="addr">Neue Hard 10<br>8005 Zurich</p>
+      <a class="btn dark" href="https://www.google.com/maps/search/?api=1&query=Neue+Hard+10+8005+Z%C3%BCrich" target="_blank" rel="noopener">directions</a>
+    </div>
+    <table class="facts big">
+      <tr><th>wednesday</th><td>1–7 pm</td></tr>
+      <tr><th>friday</th><td>1–7 pm</td></tr>
+      <tr><th>saturday</th><td>9.30 am – 5 pm</td></tr>
+      <tr><th>opening</th><td>sat 6 february 2027</td></tr>
+    </table>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <img src="img/logo-white.svg" alt="Secondhand among Friends">
+  <div><a href="mailto:sec.amongfriends@gmail.com">sec.amongfriends@gmail.com</a><a href="https://www.instagram.com/sec.amongfriends/" target="_blank" rel="noopener">@sec.amongfriends</a></div>
+</footer>
+<div class="strip"><i></i><i></i><i></i><i></i><i></i></div>
+
+<div class="modal" id="modal" hidden><div class="modal-in" role="dialog" aria-modal="true"><button class="x" type="button" aria-label="close">×</button><div id="modalBody"></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="site.js?v=1"></script>
+</body>
+</html>

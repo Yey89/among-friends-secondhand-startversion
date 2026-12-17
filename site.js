@@ -1,0 +1,126 @@
+/* Secondhand among Friends · Startversion · öffentliche Seite
+   Liest nur freigegebene Teile (anon) und schreibt Owner-Anmeldungen in «anmeldungen». */
+const CFG = window.FRANKLY_CONFIG;
+const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "saf-site" } });
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const chf = n => "CHF " + Number(n || 0).toLocaleString("de-CH", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/* ---------- Navigation ---------- */
+const VIEWS = ["home", "browse", "owner", "visit"];
+function show() {
+  const v = (location.hash || "#home").slice(1);
+  const name = VIEWS.includes(v) ? v : "home";
+  VIEWS.forEach(x => { $("v-" + x).hidden = x !== name; });
+  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === name));
+  document.getElementById("menu").classList.remove("open");
+  if (name === "browse") loadPieces();
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", show);
+document.querySelector(".menu-btn").addEventListener("click", e => {
+  const m = $("menu"); m.classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", m.classList.contains("open"));
+});
+
+/* ---------- Browse ---------- */
+let PIECES = null, URLS = {}, FILTER = "all";
+const KAT_EN = { Oberteile: "tops", Jacken: "jackets", Hosen: "trousers", Röcke: "skirts", Kleider: "dresses", Taschen: "bags", Schuhe: "shoes", Accessoires: "accessories" };
+const katEn = k => KAT_EN[k] || (k ? String(k).toLowerCase() : "other");
+async function signPaths(paths) {
+  const ok = new Set();
+  for (let i = 0; i < paths.length; i += 100) {
+    const r = await sb.storage.from(CFG.bucket || "fotos").createSignedUrls(paths.slice(i, i + 100), 60 * 60 * 6);
+    (r.data || []).forEach(x => { if (x.signedUrl && !x.error) { URLS[x.path] = x.signedUrl; ok.add(x.path); } });
+  }
+  return ok;
+}
+async function loadPieces() {
+  if (PIECES) return renderPieces();
+  const { data, error } = await sb.from("items").select("id,nr,nr_num,titel,kategorie,groesse,marke,preis,status,foto_pfad,zustand,material,farben")
+    .in("status", ["Verfügbar", "Reserviert"]).order("nr_num", { ascending: false });
+  if (error) { $("grid").innerHTML = `<p class="small">Pieces could not be loaded right now. Please try again later.</p>`; return; }
+  PIECES = data || [];
+  const paths = PIECES.map(p => p.foto_pfad).filter(Boolean);
+  const ok = await signPaths(paths.map(p => "thumbs/" + p));
+  const miss = paths.filter(p => !ok.has("thumbs/" + p)); if (miss.length) await signPaths(miss);
+  const kats = [...new Set(PIECES.map(p => katEn(p.kategorie)))].sort();
+  $("filters").innerHTML = ["all"].concat(kats).map(k => `<button type="button" data-f="${esc(k)}" aria-pressed="${k === FILTER}">${esc(k)}</button>`).join("");
+  renderPieces();
+}
+const img = p => p ? (URLS["thumbs/" + p] || URLS[p] || "") : "";
+function renderPieces() {
+  const list = PIECES.filter(p => FILTER === "all" || katEn(p.kategorie) === FILTER);
+  $("grid").innerHTML = list.length ? list.map(p => `
+    <button class="piece" type="button" data-piece="${esc(p.id)}">
+      <div class="ph">${img(p.foto_pfad) ? `<img src="${esc(img(p.foto_pfad))}" alt="${esc(p.titel || "")}" loading="lazy">` : ""}</div>
+      <div class="meta"><b>${esc(p.titel || p.nr)}</b><span>${p.preis != null ? chf(p.preis) : ""}</span></div>
+      <div class="sub">${esc([p.marke, p.groesse && "size " + p.groesse].filter(Boolean).join(" · "))}</div>
+      ${p.status === "Reserviert" ? `<span class="badge">reserved</span>` : ""}
+    </button>`).join("") : `<p class="small">No pieces here yet – come back soon.</p>`;
+}
+async function openPiece(id) {
+  const p = PIECES.find(x => x.id === id); if (!p) return;
+  if (p.foto_pfad && !URLS[p.foto_pfad]) await signPaths([p.foto_pfad]);
+  const big = URLS[p.foto_pfad] || img(p.foto_pfad);
+  $("modalBody").innerHTML = `<div class="detail">${big ? `<img src="${esc(big)}" alt="">` : `<div></div>`}
+    <div class="d-b"><h3>${esc(p.titel || p.nr)}</h3>
+    <table class="facts">
+      ${p.preis != null ? `<tr><th>price</th><td>${chf(p.preis)}</td></tr>` : ""}
+      ${p.groesse ? `<tr><th>size</th><td>${esc(p.groesse)}</td></tr>` : ""}
+      ${p.marke ? `<tr><th>brand</th><td>${esc(p.marke)}</td></tr>` : ""}
+      ${p.material ? `<tr><th>material</th><td>${esc(p.material)}</td></tr>` : ""}
+      ${p.farben ? `<tr><th>colour</th><td>${esc(p.farben)}</td></tr>` : ""}
+      <tr><th>no.</th><td>${esc(p.nr)}</td></tr>
+    </table>
+    <p class="small">Come by at Josy to try it on – Wed + Fri 1–7 pm, Sat 9.30–5.</p></div></div>`;
+  $("modal").hidden = false;
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-f]"); if (f) { FILTER = f.dataset.f; document.querySelectorAll("[data-f]").forEach(b => b.setAttribute("aria-pressed", b === f)); renderPieces(); }
+  const p = e.target.closest("[data-piece]"); if (p) openPiece(p.dataset.piece);
+  if (e.target.closest(".x") || e.target === $("modal")) $("modal").hidden = true;
+  const c = e.target.closest(".chips button"); if (c) c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") !== "true");
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("modal").hidden = true; });
+
+/* ---------- Become an owner ---------- */
+const SIZES = ["XS", "S", "M", "L", "XL"];
+document.querySelectorAll("[data-size]").forEach(box => {
+  box.innerHTML = SIZES.map(s => `<button type="button" data-v="${s}" aria-pressed="false">${s}</button>`).join("");
+});
+(function months() {
+  const sel = $("f-monat"), names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1;
+  if (y < 2027 || (y === 2027 && m < 2)) { y = 2027; m = 2; } // erste öffentliche Runde: März 2027
+  const opts = ['<option value="">no preference</option>'];
+  for (let i = 0; i < 8; i++) { const d = new Date(y, m + i, 1); opts.push(`<option value="${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01">${names[d.getMonth()]} ${d.getFullYear()}</option>`); }
+  sel.innerHTML = opts.join("");
+})();
+const picked = sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v);
+$("ownerForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = $("formErr"), btn = $("formBtn"); err.textContent = "";
+  if ($("f-website").value) return; // Spam-Schutz
+  const v = id => { const x = $(id).value.trim(); return x || null; };
+  const email = v("f-email"), miss = [];
+  if (!v("f-vorname")) miss.push("first name");
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) miss.push("a valid e-mail");
+  const oben = picked('[data-size="oben"] button'), unten = picked('[data-size="unten"] button');
+  if (!oben.length && !unten.length) miss.push("your size");
+  if (!$("f-ok").checked) miss.push("agreement");
+  if (miss.length) { err.textContent = "Please add: " + miss.join(", ") + "."; return; }
+  btn.disabled = true; btn.textContent = "sending …";
+  const row = {
+    vorname: v("f-vorname"), nachname: v("f-nachname"), email, telefon: v("f-telefon"), instagram: v("f-instagram"),
+    groesse_oben: oben.join("/") || null, groesse_unten: unten.join("/") || null,
+    wunsch_monat: $("f-monat").value || null, nachricht: v("f-nachricht"), zustimmung: true
+  };
+  const { error } = await sb.from("anmeldungen").insert(row);
+  if (error) {
+    err.textContent = /fetch|network/i.test(error.message) ? "No connection – please try again." : "That didn't work: " + error.message;
+    btn.disabled = false; btn.textContent = "send"; return;
+  }
+  $("ownerForm").hidden = true; $("formDone").hidden = false;
+});
+
+show();

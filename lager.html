@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lager · Secondhand among Friends</title>
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lager.css?v=1">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="box">
+    <img src="img/logo.svg" alt="Secondhand among Friends">
+    <h1>lager.</h1>
+    <label>E-Mail<input id="l-mail" type="email" autocomplete="username" required></label>
+    <label>Passwort<input id="l-pw" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="l-err"></p>
+    <button class="btn" type="submit">Anmelden</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><img src="img/logo.svg" alt=""><span class="pill">LAGER</span></div>
+    <nav id="tabs">
+      <button data-tab="teile" class="on">Teile</button>
+      <button data-tab="owner">Owner</button>
+      <button data-tab="anm">Anmeldungen <span id="anmCount" class="count"></span></button>
+      <button data-tab="fin">Finanzen</button>
+      <button data-tab="plan">Finanzplan</button>
+    </nav>
+    <button id="logout" class="ghost">Abmelden</button>
+  </header>
+  <main>
+    <section id="t-teile" class="tab"></section>
+    <section id="t-owner" class="tab" hidden></section>
+    <section id="t-anm" class="tab" hidden></section>
+    <section id="t-fin" class="tab" hidden></section>
+    <section id="t-plan" class="tab" hidden></section>
+  </main>
+</div>
+<div id="panel" class="panel" hidden><div class="panel-in"><button class="x" type="button" data-close>×</button><div id="panelBody"></div></div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="finanzplan.js?v=1"></script>
+<script src="lager.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+/* =========================================================
+   SECONDHAND AMONG FRIENDS · LAGER · Startversion
+   Teile · Owner · Anmeldungen · Finanzen · Finanzplan
+   Gleiche Supabase-Datenbank wie das bisherige Lager (frankly-lager).
+   ========================================================= */
+"use strict";
+const CFG = window.FRANKLY_CONFIG, BUCKET = CFG.bucket || "fotos";
+const SELF = "OWN-001";                 // eigene Teile: 100 % Among Friends
+const OWNER_AF = 20;                    // Owner-Teile: 80 % Owner / 20 % Among Friends
+const UPC_OWNER = 20;                   // Upcycling: 20 % Owner, Rest Among Friends
+const COLLAB = { designer: 65, af: 15, owner: 20 };
+const TEAM_MAIL = "sec.amongfriends@gmail.com";
+const CATS = ["Oberteile", "Hosen", "Röcke", "Kleider", "Jacken", "Strick", "Schuhe", "Taschen", "Accessoires"];
+const STATUSES = ["Entwurf", "Verfügbar", "Reserviert", "Verkauft", "Zurückgegeben", "Gespendet"];
+const EIN_ARTEN = ["Owner-Pauschale", "Flick-it", "Mitgliedschaft", "Zuschlag Nichtmitglieder", "Workshop", "Anderes"];
+const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { storageKey: "saf-lager-start" } });
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const chf = n => "CHF " + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtD = d => d ? new Date(d).toLocaleDateString("de-CH") : "–";
+const monthLabel = d => { if (!d) return "–"; const x = new Date(d); return MONTHS[x.getMonth()] + " " + x.getFullYear(); };
+function toast(t, ms = 2600) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms); }
+function nice(e) { const m = (e && e.message) || String(e); return /fetch|network/i.test(m) ? "Keine Verbindung." : m; }
+
+let ITEMS = [], OWNERS = [], ANM = [], EIN = [], URLS = {}, TAB = "teile", FILTER = "aktiv";
+
+/* ---------- Anteile ---------- */
+function shares(it) {
+  const p = Number(it.verkauf_preis != null ? it.verkauf_preis : it.preis) || 0;
+  if (it.owner_id === SELF) return { owner: 0, designer: 0, af: p, rule: "eigenes Teil · 100 % uns" };
+  if (it.collab_designer) return { owner: p * COLLAB.owner / 100, designer: p * COLLAB.designer / 100, af: p * COLLAB.af / 100, rule: "Collab · 65 / 15 / 20" };
+  if (it.stufe === "Upcycling") return { owner: p * UPC_OWNER / 100, designer: 0, af: p * (100 - UPC_OWNER) / 100, rule: "Upcycling · Owner 20 %" };
+  return { owner: p * (100 - OWNER_AF) / 100, designer: 0, af: p * OWNER_AF / 100, rule: "Owner 80 % / uns 20 %" };
+}
+const afPercent = it => { const s = shares(it), p = Number(it.verkauf_preis || it.preis) || 0; return p ? Math.round(s.af / p * 100) : 0; };
+const ownerName = id => { const o = OWNERS.find(x => x.id === id); return o ? (o.id === SELF ? "Among Friends" : (o.voller_name || o.profilname || o.id)) : (id || "–"); };
+
+/* ---------- Login ---------- */
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) start(); else $("login").hidden = false;
+}
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("l-err").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("l-mail").value.trim(), password: $("l-pw").value });
+  if (error) { $("l-err").textContent = "Anmelden hat nicht geklappt. Prüfe E-Mail und Passwort."; return; }
+  $("login").hidden = true; start();
+});
+$("logout").addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); });
+
+async function start() {
+  $("app").hidden = false;
+  await loadAll();
+  renderAll();
+}
+async function loadAll() {
+  const [it, ow, an, ei] = await Promise.all([
+    sb.from("items").select("*").order("nr_num", { ascending: false }),
+    sb.from("owners").select("*").order("id"),
+    sb.from("anmeldungen").select("*").order("created_at", { ascending: false }),
+    sb.from("einnahmen").select("*").order("datum", { ascending: false })
+  ]);
+  if (it.error) toast(nice(it.error), 5000);
+  ITEMS = it.data || []; OWNERS = ow.data || []; ANM = an.data || []; EIN = ei.data || [];
+  const paths = ITEMS.map(i => i.foto_pfad).filter(Boolean);
+  for (let i = 0; i < paths.length; i += 100) {
+    const r = await sb.storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100).map(p => "thumbs/" + p), 60 * 60 * 8);
+    (r.data || []).forEach(x => { if (x.signedUrl && !x.error) URLS[x.path] = x.signedUrl; });
+  }
+}
+const thumb = p => p ? URLS["thumbs/" + p] || URLS[p] || "" : "";
+function renderAll() {
+  $("anmCount").textContent = ANM.filter(a => a.status === "Neu").length || "";
+  renderTeile(); renderOwner(); renderAnm(); renderFin(); window.FINANZPLAN.render($("t-plan"));
+}
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-tab]"); if (!b) return; TAB = b.dataset.tab;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  ["teile", "owner", "anm", "fin", "plan"].forEach(t => $("t-" + t).hidden = t !== TAB);
+});
+window.FINANZPLAN.bind($("t-plan"));
+
+/* ---------- Panel ---------- */
+function openPanel(html) { $("panelBody").innerHTML = html; $("panel").hidden = false; }
+function closePanel() { $("panel").hidden = true; }
+$("panel").addEventListener("click", e => { if (e.target === $("panel") || e.target.closest("[data-close]")) closePanel(); });
+
+/* ---------- TEILE ---------- */
+function renderTeile() {
+  const f = { aktiv: i => ["Entwurf", "Verfügbar", "Reserviert"].includes(i.status), verkauft: i => i.status === "Verkauft", alle: () => true }[FILTER];
+  const list = ITEMS.filter(f);
+  $("t-teile").innerHTML = `
+    <div class="bar"><h2 class="grow" style="margin:0">Teile</h2>
+      <div class="chips">${[["aktiv", "Im Laden"], ["verkauft", "Verkauft"], ["alle", "Alle"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t}</button>`).join("")}</div>
+      <button class="btn" data-new-item>+ Neues Teil</button></div>
+    <div class="grid">${list.map(i => `<button class="it" data-item="${i.id}"><div class="ph">${thumb(i.foto_pfad) ? `<img src="${esc(thumb(i.foto_pfad))}" alt="" loading="lazy">` : ""}</div>
+      <div class="b"><b>${esc(i.titel || i.nr)}</b>${esc(i.nr)} · ${esc(i.groesse || "–")} · ${i.preis != null ? chf(i.preis) : "–"}<br>${esc(ownerName(i.owner_id))}<br><span class="st ${esc(i.status)}">${esc(i.status)}</span></div></button>`).join("") || "<p>Keine Teile.</p>"}</div>`;
+}
+function itemForm(i) {
+  const isNew = !i.id;
+  const opt = (arr, v) => arr.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
+  const s = shares(i);
+  openPanel(`
+    <h2>${isNew ? "Neues Teil" : esc(i.nr)}</h2>
+    ${!isNew && thumb(i.foto_pfad) ? `<img class="photo" src="${esc(thumb(i.foto_pfad))}" alt="">` : ""}
+    <form id="itemForm" class="form">
+      <label class="full">Foto${isNew ? "" : " ersetzen"}<input type="file" id="i-foto" accept="image/*"></label>
+      <label class="full">Titel<input id="i-titel" value="${esc(i.titel || "")}"></label>
+      <label>Kategorie<select id="i-kat">${opt(CATS, i.kategorie || "Oberteile")}</select></label>
+      <label>Grösse<input id="i-groesse" value="${esc(i.groesse || "")}"></label>
+      <label>Marke<input id="i-marke" value="${esc(i.marke || "")}"></label>
+      <label>Material<input id="i-material" value="${esc(i.material || "")}"></label>
+      <label>Farben<input id="i-farben" value="${esc(i.farben || "")}"></label>
+      <label>Preis CHF<input id="i-preis" type="number" step="0.05" min="0" value="${i.preis != null ? i.preis : ""}"></label>
+      <label>Owner<select id="i-owner">${OWNERS.map(o => `<option value="${o.id}" ${o.id === (i.owner_id || SELF) ? "selected" : ""}>${esc(o.id)} · ${esc(ownerName(o.id))}</option>`).join("")}</select></label>
+      <label>Art<select id="i-stufe"><option value="Stange" ${i.stufe !== "Upcycling" ? "selected" : ""}>Normal</option><option value="Upcycling" ${i.stufe === "Upcycling" ? "selected" : ""}>Upcycling</option></select></label>
+      <label>Designer:in (Collab)<input id="i-collab" value="${esc(i.collab_designer || "")}" placeholder="leer = keine Collab"></label>
+      <label>Status<select id="i-status">${opt(STATUSES, i.status || "Verfügbar")}</select></label>
+      <label class="full">Notiz<textarea id="i-notiz" rows="2">${esc(i.notiz || "")}</textarea></label>
+      <div class="full note">Aufteilung: <b>${esc(s.rule)}</b>${i.preis ? ` · bei ${chf(i.verkauf_preis || i.preis)}: Owner ${chf(s.owner)}${s.designer ? `, Designer:in ${chf(s.designer)}` : ""}, wir ${chf(s.af)}` : ""}</div>
+      <div class="full acts"><button class="btn" type="submit">Speichern</button>
+        ${!isNew && i.status !== "Verkauft" ? `<button class="btn li" type="button" data-sell="${i.id}">Als verkauft markieren</button>` : ""}
+        ${!isNew && i.status === "Verkauft" ? `<span>Verkauft am ${fmtD(i.verkauf_datum)} für ${chf(i.verkauf_preis)}${i.owner_id !== SELF ? ` · ${i.ausbezahlt_am ? "ausbezahlt " + fmtD(i.ausbezahlt_am) : "noch nicht ausbezahlt"}` : ""}</span>` : ""}
+      </div>
+    </form>`);
+  $("itemForm").addEventListener("submit", e => { e.preventDefault(); saveItem(i); });
+}
+function resizeImage(file, max, q) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error("Foto konnte nicht verarbeitet werden.")), "image/jpeg", q); };
+    img.onerror = () => rej(new Error("Bild konnte nicht gelesen werden.")); img.src = url;
+  });
+}
+async function saveItem(i) {
+  const v = id => { const x = $(id).value.trim(); return x === "" ? null : x; };
+  const row = { titel: v("i-titel"), kategorie: v("i-kat"), groesse: v("i-groesse"), marke: v("i-marke"), material: v("i-material"), farben: v("i-farben"),
+    preis: v("i-preis") == null ? null : Number(v("i-preis")), owner_id: $("i-owner").value, stufe: $("i-stufe").value, collab_designer: v("i-collab"),
+    status: $("i-status").value, notiz: v("i-notiz") };
+  try {
+    const file = $("i-foto").files[0];
+    if (file) {
+      const path = `items/${crypto.randomUUID()}.jpg`, big = await resizeImage(file, 1600, 0.84), small = await resizeImage(file, 600, 0.78);
+      let r = await sb.storage.from(BUCKET).upload(path, big, { contentType: "image/jpeg" }); if (r.error) throw r.error;
+      await sb.storage.from(BUCKET).upload("thumbs/" + path, small, { contentType: "image/jpeg", upsert: true });
+      URLS["thumbs/" + path] = URL.createObjectURL(small); row.foto_pfad = path;
+    }
+    const q = i.id ? sb.from("items").update(row).eq("id", i.id).select().single() : sb.from("items").insert(row).select().single();
+    const { data, error } = await q; if (error) throw error;
+    ITEMS = i.id ? ITEMS.map(x => x.id === i.id ? data : x) : [data].concat(ITEMS);
+    closePanel(); renderAll(); toast("Gespeichert");
+  } catch (e) { toast(nice(e), 5000); }
+}
+async function sellItem(id) {
+  const i = ITEMS.find(x => x.id === id); if (!i) return;
+  const preis = prompt("Verkaufspreis CHF", i.preis != null ? i.preis : ""); if (preis == null) return;
+  const datum = prompt("Verkaufsdatum (JJJJ-MM-TT)", today()); if (!datum) return;
+  const tmp = Object.assign({}, i, { verkauf_preis: Number(preis) });
+  const { data, error } = await sb.from("items").update({ status: "Verkauft", verkauf_preis: Number(preis), verkauf_datum: datum, verkauf_provision: afPercent(tmp) }).eq("id", id).select().single();
+  if (error) return toast(nice(error), 5000);
+  ITEMS = ITEMS.map(x => x.id === id ? data : x); closePanel(); renderAll(); toast("Als verkauft gebucht · steht jetzt in den Finanzen");
+}
+
+/* ---------- OWNER ---------- */
+function ownerStats(o) {
+  const its = ITEMS.filter(i => i.owner_id === o.id), sold = its.filter(i => i.status === "Verkauft");
+  const earned = sold.reduce((s, i) => s + shares(i).owner, 0), open = sold.filter(i => !i.ausbezahlt_am).reduce((s, i) => s + shares(i).owner, 0);
+  return { total: its.length, inShop: its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status)).length, sold: sold.length, earned, open };
+}
+function renderOwner() {
+  const os = OWNERS.filter(o => o.id !== SELF), self = OWNERS.find(o => o.id === SELF);
+  const selfSold = ITEMS.filter(i => i.owner_id === SELF && i.status === "Verkauft");
+  const openTotal = os.reduce((s, o) => s + ownerStats(o).open, 0);
+  $("t-owner").innerHTML = `
+    <h2>Owner</h2><p>Hier steht, was wir den Owners noch auszahlen müssen. Die Pauschale ist schon beim Start bezahlt und zählt hier nicht.</p>
+    <div class="cards"><div class="kpi ro"><small>Noch auszuzahlen, alle Owner</small><b>${chf(openTotal)}</b></div>
+      <div class="kpi"><small>Owner</small><b>${os.length}</b></div>
+      ${self ? `<div class="kpi li"><small>Eigene Teile verkauft (100 % uns)</small><b>${selfSold.length} · ${chf(selfSold.reduce((s, i) => s + (Number(i.verkauf_preis) || 0), 0))}</b></div>` : ""}</div>
+    <table class="t"><tr><th>Owner</th><th>Kontakt</th><th class="n">Teile</th><th class="n">Im Laden</th><th class="n">Verkauft</th><th class="n">Verdient (80 %)</th><th class="n">Offen</th><th></th></tr>
+    ${os.map(o => { const s = ownerStats(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)}</small></td>
+      <td>${esc(o.email || "")}<br><small>${esc(o.telefon || "")} ${esc(o.instagram || "")}</small></td>
+      <td class="n">${s.total}</td><td class="n">${s.inShop}</td><td class="n">${s.sold}</td><td class="n">${chf(s.earned)}</td><td class="n"><b>${chf(s.open)}</b></td>
+      <td>${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc((o.voller_name || "").split(" ")[0])}">E-Mail</button>` : ""}
+      ${s.open > 0 ? `<button class="btn ro" data-pay="${o.id}">Ausbezahlt</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
+    </table>`;
+}
+async function payOwner(id) {
+  const ids = ITEMS.filter(i => i.owner_id === id && i.status === "Verkauft" && !i.ausbezahlt_am).map(i => i.id);
+  if (!ids.length || !confirm(`Alle ${ids.length} verkauften Teile von ${ownerName(id)} als ausbezahlt markieren?`)) return;
+  const { data, error } = await sb.from("items").update({ ausbezahlt_am: today() }).in("id", ids).select();
+  if (error) return toast(nice(error), 5000);
+  ITEMS = ITEMS.map(x => (data.find(d => d.id === x.id)) || x); renderAll(); toast("Als ausbezahlt markiert");
+}
+
+/* ---------- ANMELDUNGEN ---------- */
+function renderAnm() {
+  const order = { Neu: 0, Warteliste: 1, Angenommen: 2, Absage: 3 };
+  const list = ANM.slice().sort((a, b) => (order[a.status] - order[b.status]) || (b.created_at > a.created_at ? 1 : -1));
+  $("t-anm").innerHTML = `<h2>Owner-Anmeldungen</h2><p>Antippen, um anzunehmen oder abzulehnen. Wichtig ist vor allem die Grösse.</p>
+    <table class="t"><tr><th>Eingang</th><th>Name</th><th>Grösse oben</th><th>Grösse unten</th><th>Wunschmonat</th><th>Status</th></tr>
+    ${list.map(a => `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${monthLabel(a.wunsch_monat)}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Reserviert" : ""}">${esc(a.status)}</span></td></tr>`).join("") || `<tr><td colspan="6">Keine Anmeldungen.</td></tr>`}</table>`;
+}
+function anmPanel(a) {
+  openPanel(`<h2>${esc(a.vorname)} ${esc(a.nachname || "")}</h2>
+    <dl class="kv"><dt>Status</dt><dd>${esc(a.status)}${a.owner_id ? " · " + esc(a.owner_id) : ""}</dd><dt>E-Mail</dt><dd>${esc(a.email)}</dd><dt>Telefon</dt><dd>${esc(a.telefon || "–")}</dd>
+    <dt>Instagram</dt><dd>${esc(a.instagram || "–")}</dd><dt>Grösse oben</dt><dd><b>${esc(a.groesse_oben || "–")}</b></dd><dt>Grösse unten</dt><dd><b>${esc(a.groesse_unten || "–")}</b></dd>
+    <dt>Wunschmonat</dt><dd>${monthLabel(a.wunsch_monat)}</dd><dt>Nachricht</dt><dd>${esc(a.nachricht || "–")}</dd><dt>Eingang</dt><dd>${fmtD(a.created_at)}</dd></dl>
+    <div class="acts">
+      ${a.status !== "Angenommen" ? `<button class="btn li" data-accept="${a.id}">Annehmen</button>` : ""}
+      ${a.status !== "Absage" && a.status !== "Angenommen" ? `<button class="btn ro" data-reject="${a.id}">Ablehnen</button>` : ""}
+      <button class="btn" data-mail="${esc(a.email)}" data-name="${esc(a.vorname)}">E-Mail schreiben</button>
+    </div>
+    <p class="note">«Annehmen» legt sie als Owner an (80 % / 20 %). Danach steht sie im Tab «Owner». Die E-Mail schreibst du selbst: Der Knopf öffnet Gmail mit ihrer Adresse.</p>`);
+}
+async function acceptAnm(id) {
+  const a = ANM.find(x => x.id === id); if (!a) return;
+  let ownerId = a.owner_id;
+  if (!ownerId) {
+    const o = await sb.from("owners").insert({ voller_name: [a.vorname, a.nachname].filter(Boolean).join(" "), profilname: a.vorname, email: a.email, telefon: a.telefon, instagram: a.instagram, provision_prozent: OWNER_AF, notiz: [a.groesse_oben && "oben " + a.groesse_oben, a.groesse_unten && "unten " + a.groesse_unten].filter(Boolean).join(" · ") || null }).select().single();
+    if (o.error) return toast(nice(o.error), 5000);
+    OWNERS.push(o.data); ownerId = o.data.id;
+  }
+  const r = await sb.from("anmeldungen").update({ status: "Angenommen", owner_id: ownerId, status_monat: a.wunsch_monat, bearbeitet_am: new Date().toISOString() }).eq("id", id).select().single();
+  if (r.error) return toast(nice(r.error), 5000);
+  ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast(`Angenommen · ${ownerId} angelegt`);
+}
+async function rejectAnm(id) {
+  if (!confirm("Diese Anmeldung ablehnen?")) return;
+  const r = await sb.from("anmeldungen").update({ status: "Absage", bearbeitet_am: new Date().toISOString() }).eq("id", id).select().single();
+  if (r.error) return toast(nice(r.error), 5000);
+  ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast("Abgelehnt");
+}
+function mailTo(to, name) {
+  const body = `Hallo ${name || ""}\n\n\n\nLiebe Grüsse\nYesim & Anastasia · Secondhand among Friends`;
+  window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(TEAM_MAIL)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent("Secondhand among Friends")}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
+}
+
+/* ---------- FINANZEN (Buchhaltung) ---------- */
+let FIN_M = "";
+function renderFin() {
+  const sold = ITEMS.filter(i => i.status === "Verkauft" && i.verkauf_datum);
+  const months = [...new Set(sold.map(i => i.verkauf_datum.slice(0, 7)).concat(EIN.map(e => (e.datum || "").slice(0, 7))))].filter(Boolean).sort().reverse();
+  if (!FIN_M) FIN_M = months[0] || today().slice(0, 7);
+  const inM = sold.filter(i => i.verkauf_datum.slice(0, 7) === FIN_M), einM = EIN.filter(e => (e.datum || "").slice(0, 7) === FIN_M);
+  const sum = k => inM.reduce((s, i) => s + shares(i)[k], 0), umsatz = inM.reduce((s, i) => s + (Number(i.verkauf_preis) || 0), 0);
+  const einSum = einM.reduce((s, e) => s + (Number(e.betrag) || 0), 0);
+  $("t-fin").innerHTML = `
+    <div class="bar"><h2 class="grow" style="margin:0">Buchhaltung</h2>
+      <label>Monat<select id="finM">${(months.includes(FIN_M) ? months : [FIN_M].concat(months)).map(m => `<option value="${m}" ${m === FIN_M ? "selected" : ""}>${monthLabel(m + "-01")}</option>`).join("")}</select></label></div>
+    <div class="cards">
+      <div class="kpi"><small>Umsatz Verkäufe</small><b>${chf(umsatz)}</b></div>
+      <div class="kpi ro"><small>Davon an Owners</small><b>${chf(sum("owner"))}</b></div>
+      ${sum("designer") ? `<div class="kpi"><small>Davon an Designer:innen</small><b>${chf(sum("designer"))}</b></div>` : ""}
+      <div class="kpi li"><small>Für uns aus Verkäufen</small><b>${chf(sum("af"))}</b></div>
+      <div class="kpi"><small>Weitere Einnahmen</small><b>${chf(einSum)}</b></div>
+      <div class="kpi bk"><small>Total für Among Friends</small><b>${chf(sum("af") + einSum)}</b></div>
+    </div>
+    <h3>Verkäufe</h3>
+    <table class="t"><tr><th>Datum</th><th>Teil</th><th>Owner</th><th>Regel</th><th class="n">Preis</th><th class="n">Owner</th><th class="n">Designer:in</th><th class="n">Uns</th></tr>
+    ${inM.map(i => { const s = shares(i); return `<tr class="click" data-item="${i.id}"><td>${fmtD(i.verkauf_datum)}</td><td>${esc(i.nr)} · ${esc(i.titel || "")}</td><td>${esc(ownerName(i.owner_id))}</td><td><small>${esc(s.rule)}</small></td><td class="n">${chf(i.verkauf_preis)}</td><td class="n">${chf(s.owner)}</td><td class="n">${s.designer ? chf(s.designer) : "–"}</td><td class="n">${chf(s.af)}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Verkäufe in diesem Monat. Ein Teil als «verkauft» markieren – es erscheint dann automatisch hier.</td></tr>`}
+    ${inM.length ? `<tr class="sum"><td colspan="4">Total</td><td class="n">${chf(umsatz)}</td><td class="n">${chf(sum("owner"))}</td><td class="n">${chf(sum("designer"))}</td><td class="n">${chf(sum("af"))}</td></tr>` : ""}</table>
+    <h3 style="margin-top:28px">Weitere Einnahmen</h3>
+    <form id="einForm" class="bar"><input id="e-datum" type="date" value="${FIN_M === today().slice(0, 7) ? today() : FIN_M + "-01"}"><select id="e-art">${EIN_ARTEN.map(a => `<option>${a}</option>`).join("")}</select>
+      <input id="e-betrag" type="number" step="0.05" min="0" placeholder="CHF" style="width:110px"><input id="e-notiz" placeholder="Notiz" class="grow"><button class="btn">+ Eintragen</button></form>
+    <table class="t"><tr><th>Datum</th><th>Art</th><th>Notiz</th><th class="n">Betrag</th></tr>
+    ${einM.map(e => `<tr><td>${fmtD(e.datum)}</td><td>${esc(e.art)}</td><td>${esc(e.notiz || "")}</td><td class="n">${chf(e.betrag)}</td></tr>`).join("") || `<tr><td colspan="4">Keine weiteren Einnahmen in diesem Monat.</td></tr>`}</table>`;
+  $("finM").addEventListener("change", e => { FIN_M = e.target.value; renderFin(); });
+  $("einForm").addEventListener("submit", async e => {
+    e.preventDefault(); const betrag = Number($("e-betrag").value); if (!betrag) return toast("Bitte einen Betrag eingeben");
+    const { data, error } = await sb.from("einnahmen").insert({ datum: $("e-datum").value, art: $("e-art").value, betrag, anzahl: 1, notiz: $("e-notiz").value.trim() || null }).select().single();
+    if (error) return toast(nice(error), 5000); EIN.unshift(data); renderFin(); toast("Eingetragen");
+  });
+}
+
+/* ---------- Klicks ---------- */
+document.addEventListener("click", e => {
+  const t = e.target;
+  const f = t.closest("[data-filter]"); if (f) { FILTER = f.dataset.filter; renderTeile(); }
+  if (t.closest("[data-new-item]")) itemForm({});
+  const it = t.closest("[data-item]"); if (it) { const i = ITEMS.find(x => x.id === it.dataset.item); if (i) itemForm(i); }
+  const s = t.closest("[data-sell]"); if (s) sellItem(s.dataset.sell);
+  const p = t.closest("[data-pay]"); if (p) payOwner(p.dataset.pay);
+  const a = t.closest("[data-anm]"); if (a) { const x = ANM.find(y => y.id === a.dataset.anm); if (x) anmPanel(x); }
+  const ac = t.closest("[data-accept]"); if (ac) acceptAnm(ac.dataset.accept);
+  const rj = t.closest("[data-reject]"); if (rj) rejectAnm(rj.dataset.reject);
+  const m = t.closest("[data-mail]"); if (m) mailTo(m.dataset.mail, m.dataset.name);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
+boot();
