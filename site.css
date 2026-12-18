@@ -88,3 +88,4 @@ h1.page{font-size:clamp(64px,9vw,140px)}
  .hero-full{min-height:auto;padding-top:28px;padding-bottom:300px;background-position:72% bottom;background-size:auto 300px}
  .tiles{grid-template-columns:1fr}
 }
+.soon{min-height:55vh;padding-top:60px}.soon .lead{max-width:620px}

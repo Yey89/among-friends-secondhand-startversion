@@ -8,13 +8,22 @@ const chf = n => "CHF " + Number(n || 0).toLocaleString("de-CH", { minimumFracti
 
 /* ---------- Navigation ---------- */
 const VIEWS = ["home", "browse", "owner", "visit"];
+// Februar 2027: öffentlich «coming soon» für browse + become an owner. Die volle Version läuft versteckt unter /friends/ (Testrunde mit Freundinnen).
+// Zum öffentlichen Start: COMING_SOON auf false setzen.
+const COMING_SOON = true;
+const TRIAL = /\/friends\/?/.test(location.pathname);
+const SOON = COMING_SOON && !TRIAL;
+if (SOON) {
+  $("v-browse").innerHTML = `<div class="wrap soon"><h1 class="page">coming soon.</h1><p class="lead">Our first pieces arrive in February. Come by at Josy from Saturday 6 February 2027 – the online overview follows soon.</p><div class="btns"><a class="btn dark" href="#visit">visit us</a><a class="btn rosa" href="https://www.instagram.com/sec.amongfriends/" target="_blank" rel="noopener">@sec.amongfriends</a></div></div>`;
+  $("v-owner").innerHTML = `<div class="wrap soon"><h1 class="page">soon.</h1><p class="lead">Sign-ups for owners open in March 2027. Follow us on Instagram to be the first to know.</p><div class="btns"><a class="btn rosa" href="https://www.instagram.com/sec.amongfriends/" target="_blank" rel="noopener">@sec.amongfriends</a><a class="btn dark" href="#visit">visit us</a></div></div>`;
+}
 function show() {
   const v = (location.hash || "#home").slice(1);
   const name = VIEWS.includes(v) ? v : "home";
   VIEWS.forEach(x => { $("v-" + x).hidden = x !== name; });
   document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === name));
   document.getElementById("menu").classList.remove("open");
-  if (name === "browse") loadPieces();
+  if (name === "browse" && !SOON) loadPieces();
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", show);
@@ -114,11 +123,11 @@ document.querySelectorAll("[data-size]").forEach(box => {
 });
 (function rounds() {
   // Feste 4-Wochen-Runden: Abgabe jeden 4. Sonntag ab 31.01.2027 · Verkauf Mi–Sa (4 Wochen) · Abholung Sonntag danach
-  const sel = $("f-monat"), M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const sel = $("f-monat"); if (!sel) return; const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const fmt = d => `${d.getDate()} ${M[d.getMonth()]}`;
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const first = new Date(2027, 1, 28); // erste öffentliche Runde: Abgabe So 28.02.2027
+  const first = TRIAL ? new Date(2027, 0, 31) : new Date(2027, 1, 28); // Testrunde (friends): ab 31.01. · öffentlich: ab 28.02.2027
   let r = first; const now = new Date();
   while (r < now) r = add(r, 28);
   const opts = ['<option value="">no preference</option>'];
@@ -126,7 +135,7 @@ document.querySelectorAll("[data-size]").forEach(box => {
   sel.innerHTML = opts.join("");
 })();
 const picked = sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v);
-$("ownerForm").addEventListener("submit", async e => {
+if ($("ownerForm")) $("ownerForm").addEventListener("submit", async e => {
   e.preventDefault();
   const err = $("formErr"), btn = $("formBtn"); err.textContent = "";
   if ($("f-website").value) return; // Spam-Schutz

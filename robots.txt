@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /lager.html
+Disallow: /owner.html
