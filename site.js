@@ -88,12 +88,17 @@ const SIZES = ["XS", "S", "M", "L", "XL"];
 document.querySelectorAll("[data-size]").forEach(box => {
   box.innerHTML = SIZES.map(s => `<button type="button" data-v="${s}" aria-pressed="false">${s}</button>`).join("");
 });
-(function months() {
-  const sel = $("f-monat"), names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1;
-  if (y < 2027 || (y === 2027 && m < 2)) { y = 2027; m = 2; } // erste öffentliche Runde: März 2027
+(function rounds() {
+  // Feste 4-Wochen-Runden: Abgabe jeden 4. Sonntag ab 31.01.2027 · Verkauf Mi–Sa (4 Wochen) · Abholung Sonntag danach
+  const sel = $("f-monat"), M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const fmt = d => `${d.getDate()} ${M[d.getMonth()]}`;
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const first = new Date(2027, 1, 28); // erste öffentliche Runde: Abgabe So 28.02.2027
+  let r = first; const now = new Date();
+  while (r < now) r = add(r, 28);
   const opts = ['<option value="">no preference</option>'];
-  for (let i = 0; i < 8; i++) { const d = new Date(y, m + i, 1); opts.push(`<option value="${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01">${names[d.getMonth()]} ${d.getFullYear()}</option>`); }
+  for (let i = 0; i < 8; i++, r = add(r, 28)) opts.push(`<option value="${iso(r)}">${fmt(add(r, 3))} – ${fmt(add(r, 27))} ${add(r, 27).getFullYear()}</option>`);
   sel.innerHTML = opts.join("");
 })();
 const picked = sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v);

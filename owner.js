@@ -9,7 +9,7 @@ let L = (new URLSearchParams(location.search).get("l") || (navigator.language ||
 const SLOTS = ["11:30", "12:00", "12:30", "13:00", "13:30"];
 const T = {
   de: { laden: "einen moment …", fehlt: "Dieser Link funktioniert nicht. Bitte nimm den Link aus unserer E-Mail oder schreib uns: sec.amongfriends@gmail.com",
-    hallo: n => `hallo ${n}.`, intro: m => `Schön, dass du im ${m} dabei bist. Bitte wähle dein Zeitfenster für die Abgabe und wie du dein Geld erhalten möchtest.`,
+    hallo: n => `hallo ${n}.`, intro: m => `Schön, dass du in der Runde ${m} dabei bist. Bitte wähle dein Zeitfenster für die Abgabe und wie du dein Geld erhalten möchtest.`,
     t1: "deine Abgabe", t1info: "Wähle ein Zeitfenster (30 Minuten). Durchgestrichene Zeiten sind schon vergeben.",
     t2: "deine Auszahlung", twint: "TWINT", bank: "Bankverbindung", twintNr: "Deine TWINT-Nummer", bankInfo: "Gut – bring deine Bankverbindung (IBAN) bei der Abgabe mit. So musst du sie nicht per E-Mail schicken.",
     twintSaved: x => `Gespeichert: ${x}. Leer lassen, um sie zu behalten.`, save: "speichern",
@@ -23,7 +23,7 @@ const T = {
     wt: ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], mo: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
     slot: (a, b) => `${a.replace(":", ".")}–${b.replace(":", ".")} Uhr`, cal: "Abgabe bei Secondhand among Friends" },
   en: { laden: "one moment …", fehlt: "This link doesn't work. Please use the link from our email or write to us: sec.amongfriends@gmail.com",
-    hallo: n => `hi ${n}.`, intro: m => `So happy you're with us in ${m}. Please choose your drop-off time and how you'd like to get paid.`,
+    hallo: n => `hi ${n}.`, intro: m => `So happy you're with us for the round ${m}. Please choose your drop-off time and how you'd like to get paid.`,
     t1: "your drop-off", t1info: "Choose a time slot (30 minutes). Crossed-out times are already taken.",
     t2: "your payout", twint: "TWINT", bank: "Bank transfer", twintNr: "Your TWINT number", bankInfo: "Great – bring your bank details (IBAN) to the drop-off, so you don't have to send them by email.",
     twintSaved: x => `Saved: ${x}. Leave empty to keep it.`, save: "save",
@@ -42,6 +42,7 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const lastSat = (y, m0) => { let d = new Date(y, m0 + 1, 0); while (d.getDay() !== 6) d = addD(d, -1); return d; };
 const end = s => { const [h, m] = s.split(":").map(Number), t = h * 60 + m + 30; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
 const longD = d => { const t = T[L]; return L === "de" ? `${t.wt[d.getDay()]}, ${d.getDate()}. ${t.mo[d.getMonth()]} ${d.getFullYear()}` : `${t.wt[d.getDay()]}, ${d.getDate()} ${t.mo[d.getMonth()]} ${d.getFullYear()}`; };
+const shortD = d => L === "de" ? `${d.getDate()}. ${T[L].mo[d.getMonth()]}` : `${d.getDate()} ${T[L].mo[d.getMonth()]}`;
 const monthL = d => `${T[L].mo[d.getMonth()]} ${d.getFullYear()}`;
 let D = null, SLOT = null, ART = null, WAHL = null;
 
@@ -54,9 +55,9 @@ function txt() {
 function render() {
   txt(); const t = T[L];
   if (!D) return;
-  const monat = pd(D.verkaufs_monat), ab = pd(D.abgabe_datum);
+  const ab = pd(D.abgabe_datum), monat = ab;
   $("hallo").textContent = t.hallo(D.vorname || "");
-  $("intro").textContent = monat ? t.intro(monthL(monat)) : "";
+  $("intro").textContent = ab ? t.intro(`${shortD(addD(ab, 3))} – ${shortD(addD(ab, 27))}`) : "";
   $("abgabeTxt").textContent = ab ? longD(ab) + " · Josy, Neue Hard 10, 8005 Zürich" : t.noDate;
   $("slots").innerHTML = ab ? SLOTS.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === SLOT}" ${D.belegt.includes(s) ? "disabled" : ""}>${t.slot(s, end(s))}</button>`).join("") : "";
   document.querySelectorAll("#art button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === ART));
@@ -71,7 +72,7 @@ function render() {
   // Teile + Wahl: ab Verkaufsstart sichtbar
   if (monat) {
     // sichtbar, sobald Teile erfasst sind (ab der Abgabe) bis kurz nach der Abholung
-    const ende = lastSat(monat.getFullYear(), monat.getMonth()), abhol = addD(ende, 1), now = new Date();
+    const ende = addD(ab, 27), abhol = addD(ende, 1), now = new Date();
     const show = D.teile.length > 0 && now <= addD(abhol, 1);
     $("teileBox").hidden = !show;
     if (show) {

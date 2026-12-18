@@ -172,12 +172,22 @@ const pd = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).
 const iso = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : null;
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const lastSat = (y, m0) => { let d = new Date(y, m0 + 1, 0); while (d.getDay() !== 6) d = addD(d, -1); return d; };
-function ablauf(monat) {
-  const m = pd(monat); if (!m) return null;
-  const y = m.getFullYear(), mo = m.getMonth();
-  const abgabe = addD(lastSat(y, mo - 1), 1), ende = lastSat(y, mo);
+// Feste 4-Wochen-Runden. Schlüssel einer Runde = ihr Abgabe-Sonntag (ab 31.01.2027 alle 28 Tage).
+const ANKER = new Date(2027, 0, 31);
+function rundeVon(x) {            // akzeptiert Abgabe-Sonntag oder (alt) einen Monatsersten
+  const d = pd(x); if (!d) return null;
+  const diff = Math.round((d - ANKER) / 864e5);
+  if (diff % 28 === 0) return d;
+  let r = ANKER; while (addD(r, 3) < d) r = addD(r, 28); return r;
+}
+function ablauf(key) {
+  const abgabe = rundeVon(key); if (!abgabe) return null;
+  const ende = addD(abgabe, 27);
   return { abgabe, start: addD(abgabe, 3), ende, abholung: addD(ende, 1), status: addD(ende, -3) };
 }
+const rundeLabel = key => { const a = ablauf(key); return a ? `Runde ${kurzD2(a.start)} – ${kurzD2(a.ende)}` : "–"; };
+const kurzD2 = d => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getFullYear()).slice(2)}`;
+const naechsteRunden = (n = 8) => { let r = ANKER; const h = addD(new Date(), -27); while (r < h) r = addD(r, 28); return Array.from({ length: n }, (_, i) => addD(r, 28 * i)); };
 const WT = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const langD = d => d ? `${WT[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]} ${d.getFullYear()}` : "–";
 const kurzD = d => d ? `${WT[d.getDay()].slice(0, 2)} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.` : "–";
@@ -201,11 +211,11 @@ function calLink(o) {
 
 /* ---------- E-Mails ---------- */
 function mailZusage(o) {
-  const ab = ablauf(o.verkaufs_monat); if (!ab) return toast("Bitte zuerst den Monat setzen.", 4000);
-  gmail(o.email, `Du bist dabei – Secondhand among Friends im ${monthLabel(o.verkaufs_monat)}`,
+  const ab = ablauf(o.abgabe_datum || o.verkaufs_monat); if (!ab) return toast("Bitte zuerst die Runde setzen.", 4000);
+  gmail(o.email, `Du bist dabei – Secondhand among Friends`,
 `Hallo ${firstName(o)}
 
-Vielen Dank für deine Anmeldung! Wir freuen uns sehr: Du bist im ${monthLabel(o.verkaufs_monat)} als Owner bei Secondhand among Friends dabei.
+Vielen Dank für deine Anmeldung! Wir freuen uns sehr: Du bist in der Runde vom ${langD(ab.start)} bis ${langD(ab.ende)} als Owner bei Secondhand among Friends dabei.
 
 Deine Abgabe: ${langD(ab.abgabe)}, zwischen 11.30 und 14 Uhr
 im Josy, der Abteilung für Kreislaufwirtschaft der Stadt Zürich (Neue Hard 10, 8005 Zürich).
@@ -236,7 +246,7 @@ Wir behalten deine Anmeldung gerne und melden uns, falls es zu einem späteren Z
 ${SIGN}`);
 }
 function mailStatus(o) {
-  const ab = ablauf(o.verkaufs_monat); if (!ab) return toast("Bitte zuerst den Monat setzen.", 4000);
+  const ab = ablauf(o.abgabe_datum || o.verkaufs_monat); if (!ab) return toast("Bitte zuerst die Runde setzen.", 4000);
   const its = ITEMS.filter(i => i.owner_id === o.id);
   const sold = its.filter(i => i.status === "Verkauft" && (!i.ausbezahlt_am || (i.verkauf_datum && i.verkauf_datum >= iso(ab.abgabe))));
   const left = its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status));
@@ -244,7 +254,7 @@ function mailStatus(o) {
   gmail(o.email, `Dein Stand – noch 3 Tage bei Secondhand among Friends`,
 `Hallo ${firstName(o)}
 
-Dein Monat bei uns endet am ${langD(ab.ende)}. Hier ist dein aktueller Stand:
+Deine Runde bei uns endet am ${langD(ab.ende)}. Hier ist dein aktueller Stand:
 
 Verkauft (${sold.length}):
 ${sold.map(i => `– ${i.titel || i.nr} · ${chf(i.verkauf_preis || i.preis)} → für dich ${chf(shares(i).owner)}`).join("\n") || "– noch nichts"}
@@ -280,21 +290,21 @@ function renderOwner() {
   const selfSold = ITEMS.filter(i => i.owner_id === SELF && i.status === "Verkauft");
   const openTotal = os.reduce((s, o) => s + ownerStats(o).open, 0);
   $("t-owner").innerHTML = `
-    <h2>Owner</h2><p>Monat, Abgabe-Termin, Auszahlung und was mit unverkauften Teilen passiert. Die Pauschale ist schon beim Start bezahlt und zählt hier nicht.</p>
+    <h2>Owner</h2><p>Runde, Abgabe-Termin, Auszahlung und was mit unverkauften Teilen passiert. Die Pauschale ist schon beim Start bezahlt und zählt hier nicht.</p>
     <div class="cards"><div class="kpi ro"><small>Noch auszuzahlen, alle Owner</small><b>${chf(openTotal)}</b></div>
       <div class="kpi"><small>Owner</small><b>${os.length}</b></div>
       ${self ? `<div class="kpi li"><small>Eigene Teile verkauft (100 % uns)</small><b>${selfSold.length} · ${chf(selfSold.reduce((s, i) => s + (Number(i.verkauf_preis) || 0), 0))}</b></div>` : ""}</div>
     ${termine()}
-    <table class="t"><tr><th>Owner</th><th>Monat · Abgabe</th><th>Auszahlung</th><th>Unverkauft</th><th class="n">Teile</th><th class="n">Verkauft</th><th class="n">Offen</th><th></th></tr>
+    <table class="t"><tr><th>Owner</th><th>Runde · Abgabe</th><th>Auszahlung</th><th>Unverkauft</th><th class="n">Teile</th><th class="n">Verkauft</th><th class="n">Offen</th><th></th></tr>
     ${os.map(o => { const s = ownerStats(o), cl = calLink(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)} · ${esc(o.email || "")}</small></td>
-      <td>${o.verkaufs_monat ? `<b>${monthLabel(o.verkaufs_monat)}</b><br><small>${kurzD(pd(o.abgabe_datum))} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : "<small>kein Monat</small>"}</td>
+      <td>${o.abgabe_datum || o.verkaufs_monat ? `<b>${rundeLabel(o.abgabe_datum || o.verkaufs_monat)}</b><br><small>Abgabe ${kurzD(ablauf(o.abgabe_datum || o.verkaufs_monat).abgabe)} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : "<small>keine Runde</small>"}</td>
       <td>${o.auszahlung_art === "TWINT" ? `TWINT<br><small>${esc(o.twint_nummer || "")}</small>` : o.auszahlung_art === "Bank" ? "Bank<br><small>bei Abgabe verlangen</small>" : "<small>offen</small>"}</td>
       <td>${o.wahl_unverkauft === "Abholen" ? "holt ab" : o.wahl_unverkauft === "Ueberlassen" ? "überlässt uns" : "<small>–</small>"}</td>
       <td class="n">${s.total}<br><small>${s.inShop} im Laden</small></td><td class="n">${s.sold}</td><td class="n"><b>${chf(s.open)}</b></td>
       <td class="acts-s">
-        ${o.email && o.verkaufs_monat ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail</button>` : ""}
+        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail</button>` : ""}
         ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
-        <button class="ghost" data-monat="${o.id}">Monat</button>
+        <button class="ghost" data-monat="${o.id}">Runde</button>
         ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
         ${s.open > 0 ? `<button class="ghost" data-pay="${o.id}" title="Erst klicken, wenn ihr das Geld überwiesen habt">als ausbezahlt markieren</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
     </table>`;
@@ -306,31 +316,33 @@ async function payOwner(id) {
   if (error) return toast(nice(error), 5000);
   ITEMS = ITEMS.map(x => (data.find(d => d.id === x.id)) || x); renderAll(); toast("Als ausbezahlt markiert");
 }
-const askMonth = (def) => {
-  const v = prompt("Für welchen Monat? (z. B. 2027-03)", def ? String(def).slice(0, 7) : "");
-  if (v == null) return undefined;
-  return /^\d{4}-\d{2}$/.test(v.trim()) ? v.trim() + "-01" : (toast("Bitte so eingeben: 2027-03", 4000), undefined);
+const askRunde = (def) => {
+  const rs = naechsteRunden(8), cur = def ? iso(rundeVon(def)) : null;
+  const v = prompt("Welche Runde? Nummer eingeben:\n" + rs.map((r, i) => `${i + 1})  ${rundeLabel(iso(r))}  · Abgabe ${kurzD(r)}${iso(r) === cur ? "  ← aktuell" : ""}`).join("\n"), "");
+  if (v == null || !v.trim()) return undefined;
+  const r = rs[Number(v) - 1]; if (!r) { toast("Bitte eine Nummer aus der Liste eingeben.", 4000); return undefined; }
+  return iso(r);
 };
 async function setMonth(id) {
   const o = OWNERS.find(x => x.id === id); if (!o) return;
-  const m = askMonth(o.verkaufs_monat); if (!m) return;
-  const neu = m !== o.verkaufs_monat;
-  const patch = { verkaufs_monat: m, abgabe_datum: iso(ablauf(m).abgabe) };
+  const m = askRunde(o.abgabe_datum || o.verkaufs_monat); if (!m) return;
+  const neu = m !== o.abgabe_datum;
+  const patch = { verkaufs_monat: m, abgabe_datum: m };
   if (neu) Object.assign(patch, { abgabe_slot: null, wahl_unverkauft: null, wahl_am: null });
   const r = await sb.from("owners").update(patch).eq("id", id).select().single();
   if (r.error) return toast(nice(r.error), 5000);
-  OWNERS = OWNERS.map(x => x.id === id ? r.data : x); renderAll(); toast(`${monthLabel(m)} · Abgabe ${kurzD(pd(r.data.abgabe_datum))}`);
+  OWNERS = OWNERS.map(x => x.id === id ? r.data : x); renderAll(); toast(`${rundeLabel(m)} · Abgabe ${kurzD(pd(m))}`);
 }
 
 /* ---------- ANMELDUNGEN ---------- */
 function anmRow(a) {
-  return `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${monthLabel(a.wunsch_monat)}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Reserviert" : ""}">${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}</span></td></tr>`;
+  return `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${a.wunsch_monat ? rundeLabel(a.wunsch_monat) : "egal"}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Reserviert" : ""}">${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}</span></td></tr>`;
 }
 function renderAnm() {
   const order = { Neu: 0, Warteliste: 1, Angenommen: 2 };
   const sorted = ANM.slice().sort((a, b) => ((order[a.status] ?? 9) - (order[b.status] ?? 9)) || (b.created_at > a.created_at ? 1 : -1));
   const aktiv = sorted.filter(a => a.status !== "Absage"), ab = sorted.filter(a => a.status === "Absage");
-  const head = `<tr><th>Eingang</th><th>Name</th><th>Grösse oben</th><th>Grösse unten</th><th>Wunschmonat</th><th>Status</th></tr>`;
+  const head = `<tr><th>Eingang</th><th>Name</th><th>Grösse oben</th><th>Grösse unten</th><th>Wunschrunde</th><th>Status</th></tr>`;
   $("t-anm").innerHTML = `<h2>Owner-Anmeldungen</h2><p>Antippen, um anzunehmen oder abzulehnen. Wichtig ist vor allem die Grösse.</p>
     <table class="t">${head}${aktiv.map(anmRow).join("") || `<tr><td colspan="6">Keine offenen Anmeldungen.</td></tr>`}</table>
     ${ab.length ? `<h3 style="margin-top:2rem">Abgelehnt (${ab.length})</h3><p><small>Bleiben gespeichert, falls ihr später darauf zurückkommen wollt.</small></p><table class="t muted">${head}${ab.map(anmRow).join("")}</table>` : ""}`;
@@ -340,19 +352,19 @@ function anmPanel(a) {
   openPanel(`<h2>${esc(a.vorname)} ${esc(a.nachname || "")}</h2>
     <dl class="kv"><dt>Status</dt><dd>${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}${a.owner_id ? " · " + esc(a.owner_id) : ""}</dd><dt>E-Mail</dt><dd>${esc(a.email)}</dd><dt>Telefon</dt><dd>${esc(a.telefon || "–")}</dd>
     <dt>Instagram</dt><dd>${esc(a.instagram || "–")}</dd><dt>Grösse oben</dt><dd><b>${esc(a.groesse_oben || "–")}</b></dd><dt>Grösse unten</dt><dd><b>${esc(a.groesse_unten || "–")}</b></dd>
-    <dt>Wunschmonat</dt><dd>${monthLabel(a.wunsch_monat)}</dd><dt>Nachricht</dt><dd>${esc(a.nachricht || "–")}</dd><dt>Eingang</dt><dd>${fmtD(a.created_at)}</dd></dl>
+    <dt>Wunschrunde</dt><dd>${a.wunsch_monat ? rundeLabel(a.wunsch_monat) : "egal"}</dd><dt>Nachricht</dt><dd>${esc(a.nachricht || "–")}</dd><dt>Eingang</dt><dd>${fmtD(a.created_at)}</dd></dl>
     <div class="acts">
       ${a.status === "Neu" || a.status === "Warteliste" ? `<button class="btn li" data-accept="${a.id}">Annehmen</button><button class="btn ro" data-reject="${a.id}">Ablehnen</button>` : ""}
       ${a.status === "Angenommen" && o ? `<button class="btn" data-zusage="${o.id}">E-Mail schreiben</button>` : ""}
       ${a.status === "Absage" ? `<button class="btn" data-absage="${a.id}">E-Mail schreiben</button><button class="ghost" data-accept="${a.id}">Doch annehmen</button>` : ""}
     </div>
-    <p class="note">${a.status === "Angenommen" ? "«E-Mail schreiben» öffnet Gmail mit der Zusage: Abgabe-Datum aus dem Monat und ihr persönlicher Link für Zeitfenster und Auszahlung." : a.status === "Absage" ? "«E-Mail schreiben» öffnet Gmail mit einer höflichen Absage." : "«Annehmen» legt sie als Owner an (80 % / 20 %) und berechnet das Abgabe-Datum aus ihrem Wunschmonat."}</p>`);
+    <p class="note">${a.status === "Angenommen" ? "«E-Mail schreiben» öffnet Gmail mit der Zusage: Abgabe-Datum aus der Runde und ihr persönlicher Link für Zeitfenster und Auszahlung." : a.status === "Absage" ? "«E-Mail schreiben» öffnet Gmail mit einer höflichen Absage." : "«Annehmen» legt sie als Owner an (80 % / 20 %) und berechnet das Abgabe-Datum aus ihrer Wunschrunde."}</p>`);
 }
 async function acceptAnm(id) {
   const a = ANM.find(x => x.id === id); if (!a) return;
-  let monat = a.wunsch_monat;
-  if (!monat) { monat = askMonth(); if (!monat) return; }
-  const plan = { verkaufs_monat: monat, abgabe_datum: iso(ablauf(monat).abgabe) };
+  let monat = a.wunsch_monat ? iso(rundeVon(a.wunsch_monat)) : null;
+  if (!monat) { monat = askRunde(); if (!monat) return; }
+  const plan = { verkaufs_monat: monat, abgabe_datum: monat };
   let ownerId = a.owner_id;
   if (!ownerId) {
     const o = await sb.from("owners").insert({ voller_name: [a.vorname, a.nachname].filter(Boolean).join(" "), profilname: a.vorname, email: a.email, telefon: a.telefon, instagram: a.instagram, provision_prozent: OWNER_AF, notiz: [a.groesse_oben && "oben " + a.groesse_oben, a.groesse_unten && "unten " + a.groesse_unten].filter(Boolean).join(" · ") || null, ...plan }).select().single();
