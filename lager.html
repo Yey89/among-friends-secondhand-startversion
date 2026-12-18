@@ -29,7 +29,8 @@
       <button data-tab="teile" class="on">Teile</button>
       <button data-tab="owner">Owner</button>
       <button data-tab="anm">Anmeldungen <span id="anmCount" class="count"></span></button>
-      <button data-tab="fin">Finanzen</button>
+      <button data-tab="fin">Buchhaltung</button>
+      <button data-tab="des">Designer</button>
       <button data-tab="plan">Finanzplan</button>
     </nav>
     <button id="logout" class="ghost">Abmelden</button>
@@ -40,6 +41,10 @@
     <section id="t-anm" class="tab" hidden></section>
     <section id="t-fin" class="tab" hidden></section>
     <section id="t-plan" class="tab" hidden></section>
+    <section id="t-des" class="tab" hidden>
+      <h2>Designer</h2>
+      <div class="kpi li" style="max-width:560px"><small>noch zu erstellen</small><b style="font-size:1.1rem">Besuche jeweils jeden 4. Sonntag, 14–15 Uhr</b></div>
+    </section>
   </main>
 </div>
 <div id="panel" class="panel" hidden><div class="panel-in"><button class="x" type="button" data-close>×</button><div id="panelBody"></div></div></div>
@@ -48,6 +53,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="finanzplan.js?v=1"></script>
-<script src="lager.js?v=10"></script>
+<script src="lager.js?v=11"></script>
 </body>
 </html>

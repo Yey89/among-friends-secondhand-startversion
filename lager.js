@@ -81,7 +81,7 @@ function renderAll() {
 document.getElementById("tabs").addEventListener("click", e => {
   const b = e.target.closest("[data-tab]"); if (!b) return; TAB = b.dataset.tab;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  ["teile", "owner", "anm", "fin", "plan"].forEach(t => $("t-" + t).hidden = t !== TAB);
+  ["teile", "owner", "anm", "fin", "des", "plan"].forEach(t => $("t-" + t).hidden = t !== TAB);
 });
 window.FINANZPLAN.bind($("t-plan"));
 
