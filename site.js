@@ -120,6 +120,16 @@ $("ownerForm").addEventListener("submit", async e => {
     err.textContent = /fetch|network/i.test(error.message) ? "No connection – please try again." : "That didn't work: " + error.message;
     btn.disabled = false; btn.textContent = "send"; return;
   }
+  // Benachrichtigung an uns: nur E-Mail und Grössen (bewusst minimal). Fehler hier stören die Anmeldung nicht.
+  try {
+    fetch("https://formsubmit.co/ajax/sec.amongfriends@gmail.com", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        _subject: "Neue Owner-Anmeldung erhalten", _template: "table", _captcha: "false", _replyto: email,
+        "E-Mail": email, "Grösse oben": row.groesse_oben || "–", "Grösse unten": row.groesse_unten || "–"
+      })
+    }).catch(() => {});
+  } catch (_) {}
   $("ownerForm").hidden = true; $("formDone").hidden = false;
 });
 
