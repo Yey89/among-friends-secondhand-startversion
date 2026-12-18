@@ -8,7 +8,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css?v=5">
+<link rel="stylesheet" href="site.css?v=6">
 </head>
 <body>
 <header class="nav">
@@ -24,14 +24,13 @@
 <main>
 <!-- HOME -->
 <section id="v-home" class="view">
-  <div class="hero">
+  <div class="hero-full">
     <div class="hero-text">
       <h1>come<br>by.</h1>
       <p class="lead">A curated second-hand shop for clothes with a story. Shop pre-loved pieces – or bring your own.</p>
       <div class="btns"><a class="btn dark" href="#browse">browse pieces</a><a class="btn rosa" href="#owner">become an owner</a></div>
       <p class="small">opening · sat 6 february 2027 · at josy, zurich</p>
     </div>
-    <div class="hero-art"><img src="img/art-kunden.jpg" alt=""></div>
   </div>
   <div class="band"><span>second-hand</span><i></i><span>upcycling</span><i></i><span>repairs with flick-it</span><i></i><span>embroidery</span><i></i><span>handmade</span><i></i><span>less pieces. more identity.</span></div>
   <div class="wrap">
@@ -40,11 +39,11 @@
       <p>Friends bring the pieces they loved and tell us where they wore them. That story travels on the label until the piece finds its next owner.</p>
       <p>What doesn't sell lives on through upcycling – rethought, not just re-sewn. Small repairs, embroidery and handmade one-offs complete the shop.</p>
     </div>
-    <div class="cards">
-      <a class="card" href="#owner"><img src="img/art-owner.jpg" alt=""><div class="card-b"><span class="tag rosa">become an owner</span><p>Bring up to 20 pieces you loved. 80 % of the sale price goes to you.</p><span class="more">more →</span></div></a>
-      <a class="card" href="#browse"><img src="img/art-kunden.jpg" alt=""><div class="card-b"><span class="tag blue">come by</span><p>Shop curated pre-loved pieces, repairs, embroidery &amp; more.</p><span class="more">browse →</span></div></a>
-      <a class="card" href="#visit"><img src="img/art-studis.jpg" alt=""><div class="card-b"><span class="tag lime">visit</span><p>At Josy, Neue Hard 10, Zurich. Wed + Fri 1–7 pm · Sat 9.30–5.</p><span class="more">how to get there →</span></div></a>
-    </div>
+  </div>
+  <div class="tiles">
+    <a class="tile ro" href="#owner"><div><h3>become an owner</h3><p>Bring up to 20 pieces you loved. 80 % of the sale price goes to you.</p></div><span class="more">more →</span></a>
+    <a class="tile bl" href="#browse"><div><h3>browse</h3><p>Curated pre-loved pieces – each with its own story.</p></div><span class="more">see pieces →</span></a>
+    <a class="tile li" href="#visit"><div><h3>visit</h3><p>At Josy, Neue Hard 10, Zurich. Wed + Fri 1–7 pm · Sat 9.30–5.</p></div><span class="more">how to get there →</span></a>
   </div>
 </section>
 
@@ -121,6 +120,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="site.js?v=5"></script>
+<script src="site.js?v=6"></script>
 </body>
 </html>

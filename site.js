@@ -23,7 +23,7 @@ document.querySelector(".menu-btn").addEventListener("click", e => {
 });
 
 /* ---------- Browse ---------- */
-let PIECES = null, URLS = {}, FILTER = "all";
+let PIECES = null, URLS = {}, FILTER = "all", SIZE_F = "all", COL_F = "all";
 const KAT_EN = { Oberteile: "tops", Jacken: "jackets", Hosen: "trousers", Röcke: "skirts", Kleider: "dresses", Taschen: "bags", Schuhe: "shoes", Accessoires: "accessories" };
 const katEn = k => KAT_EN[k] || (k ? String(k).toLowerCase() : "other");
 async function signPaths(paths) {
@@ -43,13 +43,34 @@ async function loadPieces() {
   const paths = PIECES.map(p => p.foto_pfad).filter(Boolean);
   const ok = await signPaths(paths.map(p => "thumbs/" + p));
   const miss = paths.filter(p => !ok.has("thumbs/" + p)); if (miss.length) await signPaths(miss);
-  const kats = [...new Set(PIECES.map(p => katEn(p.kategorie)))].sort();
-  $("filters").innerHTML = ["all"].concat(kats).map(k => `<button type="button" data-f="${esc(k)}" aria-pressed="${k === FILTER}">${esc(k)}</button>`).join("");
+  renderFilters();
   renderPieces();
 }
 const img = p => p ? (URLS["thumbs/" + p] || URLS[p] || "") : "";
+// Grössen: Buchstaben bleiben, EU-Grössen und Jeans-Weiten werden einer Buchstaben-Grösse zugeordnet
+const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL"];
+function sizeGroups(g) {
+  if (!g) return [];
+  return [...new Set(String(g).toUpperCase().split(/[\/,;\s-]+/).filter(Boolean).map(t => {
+    if (SIZE_ORDER.includes(t)) return t;
+    const n = parseInt(t, 10); if (isNaN(n)) return null;
+    if (n < 30 || n % 2) return n <= 25 ? "XS" : n <= 27 ? "S" : n <= 29 ? "M" : n <= 31 ? "L" : "XL";   // Jeans-Weite
+    return n <= 34 ? "XS" : n === 36 ? "S" : n === 38 ? "M" : n === 40 ? "L" : n === 42 ? "XL" : "XXL";   // EU
+  }).filter(Boolean))];
+}
+const COL_EN = { schwarz: "black", weiss: "white", "weiß": "white", "crème": "white", creme: "white", grau: "grey", blau: "blue", dunkelblau: "blue", hellblau: "blue", navy: "blue",
+  "grün": "green", gruen: "green", oliv: "green", rot: "red", bordeaux: "red", rosa: "pink", pink: "pink", gelb: "yellow", orange: "orange", violett: "purple", lila: "purple",
+  braun: "brown", beige: "beige", "erdtöne": "earth tones", bunt: "multicolour", gold: "gold", silber: "silver" };
+const colGroups = f => f ? [...new Set(String(f).split(/[;,\/]+/).map(x => x.trim().toLowerCase()).filter(Boolean).map(x => COL_EN[x] || x))] : [];
+function renderFilters() {
+  const kats = [...new Set(PIECES.map(p => katEn(p.kategorie)))].sort();
+  const sizes = SIZE_ORDER.filter(z => PIECES.some(p => sizeGroups(p.groesse).includes(z)));
+  const cols = [...new Set(PIECES.flatMap(p => colGroups(p.farben)))].sort();
+  const row = (label, attr, vals, cur) => `<div class="frow"><span>${label}</span>${["all"].concat(vals).map(v => `<button type="button" ${attr}="${esc(v)}" aria-pressed="${v === cur}">${esc(v)}</button>`).join("")}</div>`;
+  $("filters").innerHTML = row("type", "data-f", kats, FILTER) + (sizes.length ? row("size", "data-sz", sizes, SIZE_F) : "") + (cols.length ? row("colour", "data-col", cols, COL_F) : "");
+}
 function renderPieces() {
-  const list = PIECES.filter(p => FILTER === "all" || katEn(p.kategorie) === FILTER);
+  const list = PIECES.filter(p => (FILTER === "all" || katEn(p.kategorie) === FILTER) && (SIZE_F === "all" || sizeGroups(p.groesse).includes(SIZE_F)) && (COL_F === "all" || colGroups(p.farben).includes(COL_F)));
   $("grid").innerHTML = list.length ? list.map(p => `
     <button class="piece" type="button" data-piece="${esc(p.id)}">
       <div class="ph">${img(p.foto_pfad) ? `<img src="${esc(img(p.foto_pfad))}" alt="${esc(p.titel || "")}" loading="lazy">` : ""}</div>
@@ -64,7 +85,7 @@ async function openPiece(id) {
   const big = URLS[p.foto_pfad] || img(p.foto_pfad);
   $("modalBody").innerHTML = `<div class="detail">${big ? `<img src="${esc(big)}" alt="">` : `<div></div>`}
     <div class="d-b"><h3>${esc(p.titel || p.nr)}</h3>
-    ${p.geschichte ? `<blockquote class="story">“${esc(p.geschichte)}”<small>– the story of its last owner</small></blockquote>` : ""}
+    ${p.geschichte ? `<blockquote class="pstory">“${esc(p.geschichte)}”<small>– the story of its last owner</small></blockquote>` : ""}
     <table class="facts">
       ${p.preis != null ? `<tr><th>price</th><td>${chf(p.preis)}</td></tr>` : ""}
       ${p.groesse ? `<tr><th>size</th><td>${esc(p.groesse)}</td></tr>` : ""}
@@ -77,7 +98,9 @@ async function openPiece(id) {
   $("modal").hidden = false;
 }
 document.addEventListener("click", e => {
-  const f = e.target.closest("[data-f]"); if (f) { FILTER = f.dataset.f; document.querySelectorAll("[data-f]").forEach(b => b.setAttribute("aria-pressed", b === f)); renderPieces(); }
+  const f = e.target.closest("[data-f]"); if (f) { FILTER = f.dataset.f; renderFilters(); renderPieces(); }
+  const sz = e.target.closest("[data-sz]"); if (sz) { SIZE_F = sz.dataset.sz; renderFilters(); renderPieces(); }
+  const co = e.target.closest("[data-col]"); if (co) { COL_F = co.dataset.col; renderFilters(); renderPieces(); }
   const p = e.target.closest("[data-piece]"); if (p) openPiece(p.dataset.piece);
   if (e.target.closest(".x") || e.target === $("modal")) $("modal").hidden = true;
   const c = e.target.closest(".chips button"); if (c) c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") !== "true");
