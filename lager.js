@@ -379,7 +379,7 @@ function renderOwner() {
         ${s.holtAb ? `<button class="btn li" data-abgeholt="${o.id}">abgeholt ✓</button>` : ""}
         ${s.inShop && o.wahl_unverkauft ? `<button class="ghost" data-abschluss="${o.id}" title="Normalerweise automatisch am Sonntag nach Verkaufsende">Runde jetzt abschliessen</button>` : ""}
         <button class="ghost" data-pay="${o.id}" ${s.open > 0 ? `title="Erst klicken, wenn ihr das Geld überwiesen habt"` : `disabled title="Noch nichts offen"`}>als ausbezahlt markieren</button>
-        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<br><button class="lnk small" data-zusage="${o.id}">1 · Zusage nochmals öffnen</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
+        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<br><small>${o.zusage_mail_am ? `1 · Zusage ✓ ${fmtD(o.zusage_mail_am)} · ` : ""}automatische Mails von hallo@amongfriends.ch</small> <button class="lnk small" data-zusage="${o.id}">Zusage per Gmail</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
     </table>`;
 }
 async function payOwner(id) {
@@ -401,7 +401,7 @@ async function setMonth(id) {
   const m = askRunde(o.abgabe_datum || o.verkaufs_monat); if (!m) return;
   const neu = m !== o.abgabe_datum;
   const patch = { verkaufs_monat: m, abgabe_datum: m };
-  if (neu) Object.assign(patch, { abgabe_slot: null, wahl_unverkauft: null, wahl_am: null });
+  if (neu) Object.assign(patch, { abgabe_slot: null, wahl_unverkauft: null, wahl_am: null, zusage_mail_am: null });
   const r = await sb.from("owners").update(patch).eq("id", id).select().single();
   if (r.error) return toast(nice(r.error), 5000);
   OWNERS = OWNERS.map(x => x.id === id ? r.data : x); renderAll(); toast(`${rundeLabel(m)} · Abgabe ${kurzD(pd(m))}`);
@@ -446,16 +446,16 @@ function anmPanel(a) {
     <dt>Wunschrunde</dt><dd>${a.wunsch_monat ? rundeLabel(a.wunsch_monat) : "egal"}</dd><dt>Nachricht</dt><dd>${esc(a.nachricht || "–")}</dd><dt>Eingang</dt><dd>${fmtD(a.created_at)}</dd></dl>
     <div class="acts">
       ${a.status === "Neu" || a.status === "Warteliste" ? `<button class="btn li" data-accept="${a.id}">Annehmen</button><button class="btn ro" data-reject="${a.id}">Ablehnen</button>` : ""}
-      ${a.status === "Angenommen" && o ? `<button class="btn" data-zusage="${o.id}">E-Mail schreiben</button>` : ""}
+      ${a.status === "Angenommen" && o ? `<button class="ghost" data-zusage="${o.id}">Zusage nochmals per Gmail</button>` : ""}
       ${a.status === "Absage" ? `<button class="btn" data-absage="${a.id}">E-Mail schreiben</button><button class="ghost" data-accept="${a.id}">Doch annehmen</button>` : ""}
     </div>
-    <p class="note">${a.status === "Angenommen" ? "«E-Mail schreiben» öffnet Gmail mit der Zusage: Abgabe-Datum aus der Runde und ihr persönlicher Link für Zeitfenster und Auszahlung." : a.status === "Absage" ? "«E-Mail schreiben» öffnet Gmail mit einer höflichen Absage." : "«Annehmen» legt sie als Owner an (80 % / 20 %) und berechnet das Abgabe-Datum aus ihrer Wunschrunde."}</p>`);
+    <p class="note">${a.status === "Angenommen" ? "Die Zusage-Mail (Abgabe-Datum und persönlicher Link) wurde automatisch von hallo@amongfriends.ch verschickt. Antworten landen in eurem Gmail." : a.status === "Absage" ? "«E-Mail schreiben» öffnet Gmail mit einer höflichen Absage." : "«Annehmen» legt sie als Owner an (80 % / 20 %), berechnet das Abgabe-Datum aus ihrer Wunschrunde und verschickt die Zusage-Mail automatisch."}</p>`);
 }
 async function acceptAnm(id) {
   const a = ANM.find(x => x.id === id); if (!a) return;
   let monat = a.wunsch_monat ? iso(rundeVon(a.wunsch_monat)) : null;
   if (!monat) { monat = askRunde(); if (!monat) return; }
-  const plan = { verkaufs_monat: monat, abgabe_datum: monat };
+  const plan = { verkaufs_monat: monat, abgabe_datum: monat, zusage_mail_am: null };
   let ownerId = a.owner_id;
   if (!ownerId) {
     const o = await sb.from("owners").insert({ voller_name: [a.vorname, a.nachname].filter(Boolean).join(" "), profilname: a.vorname, email: a.email, telefon: a.telefon, instagram: a.instagram, provision_prozent: OWNER_AF, notiz: [a.groesse_oben && "oben " + a.groesse_oben, a.groesse_unten && "unten " + a.groesse_unten].filter(Boolean).join(" · ") || null, ...plan }).select().single();
@@ -467,7 +467,7 @@ async function acceptAnm(id) {
   }
   const r = await sb.from("anmeldungen").update({ status: "Angenommen", owner_id: ownerId, status_monat: monat, bearbeitet_am: new Date().toISOString() }).eq("id", id).select().single();
   if (r.error) return toast(nice(r.error), 5000);
-  ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast(`Angenommen · ${ownerId} · Abgabe ${kurzD(pd(plan.abgabe_datum))}`);
+  ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast(`Angenommen · Zusage-Mail geht automatisch raus · Abgabe ${kurzD(pd(plan.abgabe_datum))}`, 5000);
 }
 async function rejectAnm(id) {
   if (!confirm("Diese Anmeldung ablehnen?")) return;
