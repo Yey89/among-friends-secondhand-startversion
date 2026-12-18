@@ -64,3 +64,5 @@ section h2+p{margin-top:-6px}
 table.muted{opacity:.7}
 .kpi .slot strong.sn{font-size:.82rem;font-weight:600;font-family:inherit;display:inline}
 a.ghost{color:var(--bk)}
+
+.ghost:disabled{opacity:.35;cursor:not-allowed}

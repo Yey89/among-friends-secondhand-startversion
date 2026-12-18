@@ -29,6 +29,7 @@ h2 span{display:inline-flex;width:28px;height:28px;border-radius:50%;background:
 .choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 label{display:block;margin-top:12px;font-size:13px}input{width:100%;font:inherit;padding:10px 12px;border:2px solid var(--bk);border-radius:10px;background:var(--wh);margin-top:4px}
 .btn{font:inherit;font-weight:600;background:var(--bk);color:var(--wh);border:0;border-radius:30px;padding:12px 22px;cursor:pointer;margin-top:16px;text-decoration:none;display:inline-block}
+.btn.sent{background:var(--li);color:var(--bk);cursor:default}
 .btn.ghost{background:none;color:var(--bk);border:2px solid var(--bk)}
 .err{color:#c00;min-height:1.2em;font-size:13px;margin:8px 0 0}
 .ok{font-weight:600}
@@ -65,6 +66,7 @@ footer{margin-top:40px;font-size:12px;letter-spacing:.04em}
     <p class="err" id="err"></p>
     <div id="done" class="box bb" hidden>
       <p class="ok" id="doneTxt"></p>
+      <p id="doneMore"></p>
       <a class="btn" id="gcal" target="_blank" rel="noopener" data-t="gcal"></a>
       <button class="btn ghost" id="ics" type="button" data-t="ics"></button>
     </div>
@@ -87,6 +89,6 @@ footer{margin-top:40px;font-size:12px;letter-spacing:.04em}
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="owner.js?v=3"></script>
+<script src="owner.js?v=4"></script>
 </body>
 </html>

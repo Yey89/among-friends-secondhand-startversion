@@ -268,7 +268,11 @@ ${ownerLink(o)}
 
 Entscheidest du dich fürs Überlassen, informieren wir dich, sobald aus deinem Teil etwas Neues entstanden ist und verkauft wird – dann bekommst du 20 %.
 
-` : ""}${SIGN}`);
+` : `Deinen Stand siehst du auch hier:
+👉 Meine Teile:
+${ownerLink(o)}
+
+`}${SIGN}`);
 }
 
 /* ---------- OWNER ---------- */
@@ -306,7 +310,7 @@ function renderOwner() {
         ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
         <button class="ghost" data-monat="${o.id}">Runde</button>
         ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
-        ${s.open > 0 ? `<button class="ghost" data-pay="${o.id}" title="Erst klicken, wenn ihr das Geld überwiesen habt">als ausbezahlt markieren</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
+        <button class="ghost" data-pay="${o.id}" ${s.open > 0 ? `title="Erst klicken, wenn ihr das Geld überwiesen habt"` : `disabled title="Noch nichts offen"`}>als ausbezahlt markieren</button></td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
     </table>`;
 }
 async function payOwner(id) {

@@ -12,9 +12,9 @@ const T = {
     hallo: n => `hallo ${n}.`, intro: m => `Schön, dass du in der Runde ${m} dabei bist. Bitte wähle dein Zeitfenster für die Abgabe und wie du dein Geld erhalten möchtest.`,
     t1: "deine Abgabe", t1info: "Wähle ein Zeitfenster (30 Minuten). Durchgestrichene Zeiten sind schon vergeben.",
     t2: "deine Auszahlung", twint: "TWINT", bank: "Bankverbindung", twintNr: "Deine TWINT-Nummer", bankInfo: "Gut – bring deine Bankverbindung (IBAN) bei der Abgabe mit. So musst du sie nicht per E-Mail schicken.",
-    twintSaved: x => `Gespeichert: ${x}. Leer lassen, um sie zu behalten.`, save: "speichern",
+    twintSaved: x => `Gespeichert: ${x}. Leer lassen, um sie zu behalten.`, save: "übermitteln", saved: "übermittelt ✓",
     eSlot: "Bitte wähle ein Zeitfenster.", eArt: "Bitte wähle TWINT oder Bankverbindung.", eTwint: "Bitte gib eine gültige TWINT-Nummer ein.", eBelegt: "Dieses Zeitfenster wurde gerade vergeben. Bitte wähle ein anderes.", eAllg: "Das hat nicht geklappt. Bitte versuch es nochmals.",
-    done: (d, s) => `Danke! Dein Termin: ${d}, ${s} im Josy, Neue Hard 10, 8005 Zürich.`, gcal: "in Google Kalender", ics: "in Apple / Outlook Kalender",
+    done: (d, s) => `Danke! Deine Angaben wurden übermittelt. Dein Termin: ${d}, ${s} im Josy, Neue Hard 10, 8005 Zürich.`, doneMore: "Bei Bedarf kannst du dir den Termin hier in deinen Kalender eintragen, damit du ihn nicht vergisst. Ansonsten kannst du diese Seite einfach schliessen.", gcal: "in Google Kalender", ics: "in Apple / Outlook Kalender",
     t3: "deine Teile", sold: "Verkauft", left: "Noch da", none: "–", wahlQ: "Was soll mit deinen unverkauften Teilen passieren?",
     wAb: d => `Ich hole sie ab (${d}, 9.30–11.30 Uhr)`, wUe: "Ich überlasse sie euch fürs Upcycling",
     wUeInfo: "Überlässt du sie uns, informieren wir dich, sobald aus deinem Teil etwas Neues entstanden ist und verkauft wird – dann bekommst du 20 %.",
@@ -26,9 +26,9 @@ const T = {
     hallo: n => `hi ${n}.`, intro: m => `So happy you're with us for the round ${m}. Please choose your drop-off time and how you'd like to get paid.`,
     t1: "your drop-off", t1info: "Choose a time slot (30 minutes). Crossed-out times are already taken.",
     t2: "your payout", twint: "TWINT", bank: "Bank transfer", twintNr: "Your TWINT number", bankInfo: "Great – bring your bank details (IBAN) to the drop-off, so you don't have to send them by email.",
-    twintSaved: x => `Saved: ${x}. Leave empty to keep it.`, save: "save",
+    twintSaved: x => `Saved: ${x}. Leave empty to keep it.`, save: "submit", saved: "submitted ✓",
     eSlot: "Please choose a time slot.", eArt: "Please choose TWINT or bank transfer.", eTwint: "Please enter a valid TWINT number.", eBelegt: "This slot was just taken. Please choose another one.", eAllg: "That didn't work. Please try again.",
-    done: (d, s) => `Thank you! Your appointment: ${d}, ${s} at Josy, Neue Hard 10, 8005 Zurich.`, gcal: "add to Google Calendar", ics: "add to Apple / Outlook",
+    done: (d, s) => `Thank you! Your details have been submitted. Your appointment: ${d}, ${s} at Josy, Neue Hard 10, 8005 Zurich.`, doneMore: "If you like, add the appointment to your calendar below so you don't forget it. Otherwise you can simply close this page.", gcal: "add to Google Calendar", ics: "add to Apple / Outlook",
     t3: "your pieces", sold: "Sold", left: "Still here", none: "–", wahlQ: "What should happen to your unsold pieces?",
     wAb: d => `I'll pick them up (${d}, 9.30–11.30 am)`, wUe: "I'll leave them to you for upcycling",
     wUeInfo: "If you leave them to us, we'll let you know as soon as something new made from your piece sells – you then get 20 %.",
@@ -64,8 +64,10 @@ function render() {
   $("twintBox").hidden = ART !== "TWINT"; $("bankInfo").hidden = ART !== "Bank";
   $("twintHint").textContent = D.twint_hinweis && D.auszahlung_art === "TWINT" ? t.twintSaved(D.twint_hinweis) : "";
   $("save").hidden = !ab;
+  const unchanged = D.abgabe_slot && SLOT === D.abgabe_slot && ART === D.auszahlung_art && !($("twintNr").value.trim());
+  $("save").textContent = unchanged ? t.saved : t.save; $("save").disabled = !!unchanged; $("save").classList.toggle("sent", !!unchanged);
   if (D.abgabe_slot) {
-    $("done").hidden = false; $("doneTxt").textContent = t.done(longD(ab), t.slot(D.abgabe_slot, end(D.abgabe_slot)));
+    $("done").hidden = false; $("doneTxt").textContent = t.done(longD(ab), t.slot(D.abgabe_slot, end(D.abgabe_slot))); $("doneMore").textContent = t.doneMore;
     const ymd = D.abgabe_datum.replace(/-/g, ""), a = D.abgabe_slot.replace(":", "") + "00", b = end(D.abgabe_slot).replace(":", "") + "00";
     $("gcal").href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(t.cal)}&dates=${ymd}T${a}/${ymd}T${b}&ctz=Europe/Zurich&location=${encodeURIComponent("Josy, Neue Hard 10, 8005 Zürich")}`;
   } else $("done").hidden = true;
@@ -127,4 +129,5 @@ document.addEventListener("click", async e => {
     const x = document.createElement("a"); x.href = url; x.download = "abgabe-among-friends.ics"; document.body.appendChild(x); x.click(); x.remove();
   }
 });
+document.addEventListener("input", e => { if (e.target.id === "twintNr" && D) render(); });
 load();
