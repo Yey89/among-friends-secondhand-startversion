@@ -11,7 +11,8 @@ const UPC_OWNER = 20;                   // Upcycling: 20 % Owner, Rest Among Fri
 const COLLAB = { designer: 65, af: 15, owner: 20 };
 const TEAM_MAIL = "sec.amongfriends@gmail.com";
 const CATS = ["Oberteile", "Hosen", "Röcke", "Kleider", "Jacken", "Strick", "Schuhe", "Taschen", "Accessoires"];
-const STATUSES = ["Entwurf", "Verfügbar", "Reserviert", "Verkauft", "Zurückgegeben", "Gespendet"];
+const STATUSES = ["Entwurf", "Verfügbar", "Verkauft", "Holt ab", "Abgeholt", "Überlassen"];
+const IM_LADEN = ["Entwurf", "Verfügbar", "Reserviert"];
 const EIN_ARTEN = ["Owner-Pauschale", "Flick-it", "Mitgliedschaft", "Zuschlag Nichtmitglieder", "Workshop", "Anderes"];
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
@@ -57,6 +58,7 @@ async function start() {
   renderAll();
 }
 async function loadAll() {
+  await sb.rpc("saf_runden_abschliessen");   // Rundenende: unverkaufte Teile umstellen (läuft auch stündlich in der Datenbank)
   const [it, ow, an, ei] = await Promise.all([
     sb.from("items").select("*").order("nr_num", { ascending: false }),
     sb.from("owners").select("*").order("id"),
@@ -90,11 +92,11 @@ $("panel").addEventListener("click", e => { if (e.target === $("panel") || e.tar
 
 /* ---------- TEILE ---------- */
 function renderTeile() {
-  const f = { aktiv: i => ["Entwurf", "Verfügbar", "Reserviert"].includes(i.status), verkauft: i => i.status === "Verkauft", alle: () => true }[FILTER];
+  const f = { aktiv: i => IM_LADEN.includes(i.status), verkauft: i => i.status === "Verkauft", holtab: i => i.status === "Holt ab", ueberlassen: i => i.status === "Überlassen", alle: () => true }[FILTER];
   const list = ITEMS.filter(f);
   $("t-teile").innerHTML = `
     <div class="bar"><h2 class="grow" style="margin:0">Teile</h2>
-      <div class="chips">${[["aktiv", "Im Laden"], ["verkauft", "Verkauft"], ["alle", "Alle"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="chips">${[["aktiv", "Im Laden"], ["verkauft", "Verkauft"], ["holtab", "Holt ab"], ["ueberlassen", "Überlassen"], ["alle", "Alle"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t}</button>`).join("")}</div>
       <button class="btn" data-new-item>+ Neues Teil</button></div>
     <div class="grid">${list.map(i => `<button class="it" data-item="${i.id}"><div class="ph">${thumb(i.foto_pfad) ? `<img src="${esc(thumb(i.foto_pfad))}" alt="" loading="lazy">` : ""}</div>
       <div class="b"><b>${esc(i.titel || i.nr)}</b>${esc(i.nr)} · ${esc(i.groesse || "–")} · ${i.preis != null ? chf(i.preis) : "–"}<br>${esc(ownerName(i.owner_id))}<br><span class="st ${esc(i.status)}">${esc(i.status)}</span></div></button>`).join("") || "<p>Keine Teile.</p>"}</div>`;
@@ -118,7 +120,7 @@ function itemForm(i) {
       <label>Owner<select id="i-owner">${OWNERS.map(o => `<option value="${o.id}" ${o.id === (i.owner_id || SELF) ? "selected" : ""}>${esc(o.id)} · ${esc(ownerName(o.id))}</option>`).join("")}</select></label>
       <label>Art<select id="i-stufe"><option value="Stange" ${i.stufe !== "Upcycling" ? "selected" : ""}>Normal</option><option value="Upcycling" ${i.stufe === "Upcycling" ? "selected" : ""}>Upcycling</option></select></label>
       <label>Designer:in (Collab)<input id="i-collab" value="${esc(i.collab_designer || "")}" placeholder="leer = keine Collab"></label>
-      <label>Status<select id="i-status">${opt(STATUSES, i.status || "Verfügbar")}</select></label>
+      <label>Status<select id="i-status">${opt(STATUSES.includes(i.status) || !i.status ? STATUSES : STATUSES.concat(i.status), i.status || "Verfügbar")}</select></label>
       <label class="full">Notiz<textarea id="i-notiz" rows="2">${esc(i.notiz || "")}</textarea></label>
       <div class="full note">Aufteilung: <b>${esc(s.rule)}</b>${i.preis ? ` · bei ${chf(i.verkauf_preis || i.preis)}: Owner ${chf(s.owner)}${s.designer ? `, Designer:in ${chf(s.designer)}` : ""}, wir ${chf(s.af)}` : ""}</div>
       <div class="full acts"><button class="btn" type="submit">Speichern</button>
@@ -149,6 +151,10 @@ async function saveItem(i) {
       let r = await sb.storage.from(BUCKET).upload(path, big, { contentType: "image/jpeg" }); if (r.error) throw r.error;
       await sb.storage.from(BUCKET).upload("thumbs/" + path, small, { contentType: "image/jpeg", upsert: true });
       URLS["thumbs/" + path] = URL.createObjectURL(small); row.foto_pfad = path;
+    }
+    if (row.status === "Verkauft" && i.status !== "Verkauft") {   // gleiche Logik wie «Als verkauft markieren»
+      const tmp = Object.assign({}, i, row, { verkauf_preis: row.preis });
+      Object.assign(row, { verkauf_preis: row.preis, verkauf_datum: today(), verkauf_provision: afPercent(tmp) });
     }
     const q = i.id ? sb.from("items").update(row).eq("id", i.id).select().single() : sb.from("items").insert(row).select().single();
     const { data, error } = await q; if (error) throw error;
@@ -249,7 +255,7 @@ function mailStatus(o) {
   const ab = ablauf(o.abgabe_datum || o.verkaufs_monat); if (!ab) return toast("Bitte zuerst die Runde setzen.", 4000);
   const its = ITEMS.filter(i => i.owner_id === o.id);
   const sold = its.filter(i => i.status === "Verkauft" && (!i.ausbezahlt_am || (i.verkauf_datum && i.verkauf_datum >= iso(ab.abgabe))));
-  const left = its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status));
+  const left = its.filter(i => IM_LADEN.includes(i.status));
   const sum = sold.reduce((s, i) => s + shares(i).owner, 0);
   gmail(o.email, `Deine Runde endet bald – bitte abholen oder überlassen wählen`,
 `Hallo ${firstName(o)}
@@ -279,11 +285,11 @@ ${SIGN}`);
 function ownerStats(o) {
   const its = ITEMS.filter(i => i.owner_id === o.id), sold = its.filter(i => i.status === "Verkauft");
   const earned = sold.reduce((s, i) => s + shares(i).owner, 0), open = sold.filter(i => !i.ausbezahlt_am).reduce((s, i) => s + shares(i).owner, 0);
-  return { total: its.length, inShop: its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status)).length, sold: sold.length, earned, open };
+  return { total: its.length, inShop: its.filter(i => IM_LADEN.includes(i.status)).length, holtAb: its.filter(i => i.status === "Holt ab").length, ueberlassen: its.filter(i => i.status === "Überlassen").length, sold: sold.length, earned, open };
 }
 function termine() {
   const heute = iso(new Date());
-  const tage = [...new Set(OWNERS.filter(o => o.abgabe_datum && o.abgabe_datum >= heute).map(o => o.abgabe_datum))].sort().slice(0, 3);
+  const tage = [...new Set(OWNERS.filter(o => o.abgabe_datum && o.abgabe_datum >= heute).map(o => o.abgabe_datum))].sort();
   if (!tage.length) return "";
   return `<h3 style="margin-top:1.4rem">Abgabe-Termine</h3><div class="cards">${tage.map(t => `<div class="kpi" style="min-width:240px"><small>${langD(pd(t))}</small>
     ${SLOTS.map(s => { const o = OWNERS.find(x => x.abgabe_datum === t && x.abgabe_slot === s); return `<div class="slot">${slotTxt(s)} · ${o ? `<strong class="sn">${esc(o.voller_name || o.profilname)}</strong>` : "<i>frei</i>"}</div>`; }).join("")}
@@ -303,11 +309,12 @@ function renderOwner() {
     ${os.map(o => { const s = ownerStats(o), cl = calLink(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)} · ${esc(o.email || "")}</small></td>
       <td>${o.abgabe_datum || o.verkaufs_monat ? `<b>${rundeLabel(o.abgabe_datum || o.verkaufs_monat)}</b><br><small>Abgabe ${kurzD(ablauf(o.abgabe_datum || o.verkaufs_monat).abgabe)} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : "<small>keine Runde</small>"}</td>
       <td>${o.auszahlung_art === "TWINT" ? `TWINT<br><small>${esc(o.twint_nummer || "")}</small>` : o.auszahlung_art === "Bank" ? "Bank<br><small>bei Abgabe verlangen</small>" : "<small>offen</small>"}</td>
-      <td>${o.wahl_unverkauft === "Abholen" ? "holt ab" : o.wahl_unverkauft === "Ueberlassen" ? "überlässt uns" : "<small>–</small>"}</td>
+      <td>${o.wahl_unverkauft === "Abholen" ? "holt ab" : o.wahl_unverkauft === "Ueberlassen" ? "überlässt uns" : "<small>–</small>"}${s.holtAb ? `<br><small>${s.holtAb} Teile bereitlegen</small>` : ""}${s.ueberlassen ? `<br><small>${s.ueberlassen} Teile überlassen</small>` : ""}</td>
       <td class="n">${s.total}<br><small>${s.inShop} im Laden</small></td><td class="n">${s.sold}</td><td class="n"><b>${chf(s.open)}</b></td>
       <td class="acts-s">
         ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail</button>` : ""}
         ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
+        ${s.holtAb ? `<button class="btn li" data-abgeholt="${o.id}">abgeholt ✓</button>` : ""}
         <button class="ghost" data-monat="${o.id}">Runde</button>
         ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
         <button class="ghost" data-pay="${o.id}" ${s.open > 0 ? `title="Erst klicken, wenn ihr das Geld überwiesen habt"` : `disabled title="Noch nichts offen"`}>als ausbezahlt markieren</button></td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
@@ -338,9 +345,17 @@ async function setMonth(id) {
   OWNERS = OWNERS.map(x => x.id === id ? r.data : x); renderAll(); toast(`${rundeLabel(m)} · Abgabe ${kurzD(pd(m))}`);
 }
 
+async function markAbgeholt(id) {
+  const ids = ITEMS.filter(i => i.owner_id === id && i.status === "Holt ab").map(i => i.id);
+  if (!ids.length || !confirm(`${ids.length} Teile von ${ownerName(id)} als abgeholt markieren?`)) return;
+  const { data, error } = await sb.from("items").update({ status: "Abgeholt" }).in("id", ids).select();
+  if (error) return toast(nice(error), 5000);
+  ITEMS = ITEMS.map(x => (data.find(d => d.id === x.id)) || x); renderAll(); toast("Als abgeholt markiert");
+}
+
 /* ---------- ANMELDUNGEN ---------- */
 function anmRow(a) {
-  return `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${a.wunsch_monat ? rundeLabel(a.wunsch_monat) : "egal"}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Reserviert" : ""}">${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}</span></td></tr>`;
+  return `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${a.wunsch_monat ? rundeLabel(a.wunsch_monat) : "egal"}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Neu" : ""}">${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}</span></td></tr>`;
 }
 function renderAnm() {
   const order = { Neu: 0, Warteliste: 1, Angenommen: 2 };
@@ -443,6 +458,7 @@ document.addEventListener("click", e => {
   const stt = t.closest("[data-status]"); if (stt) { const o = OWNERS.find(x => x.id === stt.dataset.status); if (o) mailStatus(o); }
   const ab = t.closest("[data-absage]"); if (ab) { const x = ANM.find(y => y.id === ab.dataset.absage); if (x) mailAbsage(x); }
   const mo = t.closest("[data-monat]"); if (mo) setMonth(mo.dataset.monat);
+  const ag = t.closest("[data-abgeholt]"); if (ag) markAbgeholt(ag.dataset.abgeholt);
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
 boot();

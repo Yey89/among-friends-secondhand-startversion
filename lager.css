@@ -34,7 +34,7 @@ main{padding:28px 26px 80px}
 .it .ph{aspect-ratio:3/4;background:#ddd;overflow:hidden}.it .ph img{width:100%;height:100%;object-fit:cover}
 .it .b{padding:9px 11px;font-size:13px}.it .b b{display:block;font-weight:500}
 .st{display:inline-block;font-size:11px;padding:1px 7px;margin-top:4px;background:var(--bb)}
-.st.Verkauft{background:var(--li)}.st.Entwurf{background:#ddd}.st.Reserviert{background:var(--ro)}
+.st.Verkauft{background:var(--li)}.st.Entwurf{background:#ddd}.st.Reserviert,.st.Neu{background:var(--ro)}
 table.t{width:100%;border-collapse:collapse;background:var(--wh)}
 table.t th,table.t td{padding:9px 12px;border-bottom:1px solid #ccc;text-align:left;vertical-align:top}
 table.t th{font-weight:500;background:var(--bk);color:var(--wh);position:sticky;top:70px}
@@ -66,3 +66,4 @@ table.muted{opacity:.7}
 a.ghost{color:var(--bk)}
 
 .ghost:disabled{opacity:.35;cursor:not-allowed}
+.st.Holt{background:var(--ro)}.st.Überlassen{background:var(--bl);color:var(--wh)}.st.Abgeholt{background:#ddd}

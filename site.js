@@ -37,7 +37,7 @@ async function signPaths(paths) {
 async function loadPieces() {
   if (PIECES) return renderPieces();
   const { data, error } = await sb.from("items").select("id,nr,nr_num,titel,kategorie,groesse,marke,preis,status,foto_pfad,zustand,material,farben")
-    .in("status", ["Verfügbar", "Reserviert"]).order("nr_num", { ascending: false });
+    .eq("status", "Verfügbar").order("nr_num", { ascending: false });
   if (error) { $("grid").innerHTML = `<p class="small">Pieces could not be loaded right now. Please try again later.</p>`; return; }
   PIECES = data || [];
   const paths = PIECES.map(p => p.foto_pfad).filter(Boolean);

@@ -3,7 +3,15 @@
    Phase 2 (nach der Abgabe): Stand der Teile + abholen oder überlassen */
 "use strict";
 const CFG = window.FRANKLY_CONFIG;
-const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: false } });
+// schlank: direkter Aufruf der Datenbank-Funktionen, ohne grosse Bibliothek (lädt schneller)
+const rpc = async (fn, args) => {
+  try {
+    const r = await fetch(`${CFG.url}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: CFG.key, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+    if (!r.ok) return { data: null, error: r.status };
+    return { data: await r.json(), error: null };
+  } catch (e) { return { data: null, error: e }; }
+};
+const sb = { rpc };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const TOKEN = new URLSearchParams(location.search).get("k") || "";
@@ -17,7 +25,7 @@ const T = {
     t1: "deine Abgabe", t1info: "Wähle ein Zeitfenster (30 Minuten). Durchgestrichene Zeiten sind schon vergeben.",
     t2: "deine Auszahlung", twint: "TWINT", bank: "Bankverbindung", twintNr: "Deine TWINT-Nummer", bankInfo: "Gut – bring deine Bankverbindung (IBAN) bei der Abgabe mit. So musst du sie nicht per E-Mail schicken.",
     twintSaved: x => `Gespeichert: ${x}. Leer lassen, um sie zu behalten.`, save: "übermitteln", saved: "übermittelt ✓", edit: "Angaben ändern",
-    eSlot: "Bitte wähle ein Zeitfenster.", eArt: "Bitte wähle TWINT oder Bankverbindung.", eTwint: "Bitte gib eine gültige TWINT-Nummer ein.", eBelegt: "Dieses Zeitfenster wurde gerade vergeben. Bitte wähle ein anderes.", eAllg: "Das hat nicht geklappt. Bitte versuch es nochmals.", eWahl: "Bitte wähle eine Option.",
+    eSlot: "Bitte wähle ein Zeitfenster.", eArt: "Bitte wähle TWINT oder Bankverbindung.", eTwint: "Bitte gib eine gültige TWINT-Nummer ein.", eBelegt: "Dieses Zeitfenster wurde gerade vergeben. Bitte wähle ein anderes.", eAllg: "Das hat nicht geklappt. Bitte versuch es nochmals.", eWahl: "Bitte wähle eine Option.", eSpaet: "Die Abholung ist schon vorbei. Bitte schreib uns: sec.amongfriends@gmail.com",
     done: (d, s) => `Danke! Deine Angaben wurden übermittelt. Dein Termin: ${d}, ${s} im ${ADR}.`,
     doneMore: "Bei Bedarf kannst du dir den Termin hier in deinen Kalender eintragen, damit du ihn nicht vergisst. Ansonsten kannst du diese Seite einfach schliessen.",
     gcal: "in Google Kalender", ics: "in Apple / Outlook Kalender",
@@ -36,7 +44,7 @@ const T = {
     t1: "your drop-off", t1info: "Choose a time slot (30 minutes). Crossed-out times are already taken.",
     t2: "your payout", twint: "TWINT", bank: "Bank transfer", twintNr: "Your TWINT number", bankInfo: "Great – bring your bank details (IBAN) to the drop-off, so you don't have to send them by email.",
     twintSaved: x => `Saved: ${x}. Leave empty to keep it.`, save: "submit", saved: "submitted ✓", edit: "change my details",
-    eSlot: "Please choose a time slot.", eArt: "Please choose TWINT or bank transfer.", eTwint: "Please enter a valid TWINT number.", eBelegt: "This slot was just taken. Please choose another one.", eAllg: "That didn't work. Please try again.", eWahl: "Please choose an option.",
+    eSlot: "Please choose a time slot.", eArt: "Please choose TWINT or bank transfer.", eTwint: "Please enter a valid TWINT number.", eBelegt: "This slot was just taken. Please choose another one.", eAllg: "That didn't work. Please try again.", eWahl: "Please choose an option.", eSpaet: "Pick-up day is over. Please write to us: sec.amongfriends@gmail.com",
     done: (d, s) => `Thank you! Your details have been submitted. Your appointment: ${d}, ${s} at ${ADR}.`,
     doneMore: "If you like, add the appointment to your calendar below so you don't forget it. Otherwise you can simply close this page.",
     gcal: "add to Google Calendar", ics: "add to Apple / Outlook",
@@ -162,7 +170,7 @@ document.addEventListener("click", async e => {
     e.target.disabled = true;
     const { data, error } = await sb.rpc("saf_owner_wahl", { p_token: TOKEN, p_wahl: WAHL });
     e.target.disabled = false;
-    if (error || !data || !data.ok) return $("errWahl").textContent = t.eAllg;
+    if (error || !data || !data.ok) return $("errWahl").textContent = data && data.fehler === "zu_spaet" ? t.eSpaet : t.eAllg;
     D.wahl_unverkauft = WAHL; EDIT2 = false; render();
   }
   if (e.target.id === "ics" && D && D.abgabe_slot) icsDownload(t.cal, pd(D.abgabe_datum), D.abgabe_slot.replace(":", "") + "00", end(D.abgabe_slot).replace(":", "") + "00", "abgabe-among-friends.ics");
