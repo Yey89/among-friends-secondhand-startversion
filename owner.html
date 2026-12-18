@@ -29,6 +29,8 @@ h2 span{display:inline-flex;width:28px;height:28px;border-radius:50%;background:
 .choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 label{display:block;margin-top:12px;font-size:13px}input{width:100%;font:inherit;padding:10px 12px;border:2px solid var(--bk);border-radius:10px;background:var(--wh);margin-top:4px}
 .btn{font:inherit;font-weight:600;background:var(--bk);color:var(--wh);border:0;border-radius:30px;padding:12px 22px;cursor:pointer;margin-top:16px;text-decoration:none;display:inline-block}
+.choice.col{flex-direction:column;align-items:stretch}.choice.col button{text-align:left;border-radius:14px;padding:12px 14px}
+.link{background:none;border:0;padding:0;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;color:var(--bk)}
 .btn.sent{background:var(--li);color:var(--bk);cursor:default}
 .btn.ghost{background:none;color:var(--bk);border:2px solid var(--bk)}
 .err{color:#c00;min-height:1.2em;font-size:13px;margin:8px 0 0}
@@ -45,50 +47,68 @@ footer{margin-top:40px;font-size:12px;letter-spacing:.04em}
     <h1 id="hallo"></h1>
     <p id="intro"></p>
 
-    <section class="box ro">
-      <h2><span>1</span><b data-t="t1"></b></h2>
-      <p class="date" id="abgabeTxt"></p>
-      <p data-t="t1info"></p>
-      <div class="slots" id="slots"></div>
-    </section>
-
-    <section class="box li">
-      <h2><span>2</span><b data-t="t2"></b></h2>
-      <div class="choice" id="art">
-        <button type="button" data-v="TWINT" data-t="twint"></button>
-        <button type="button" data-v="Bank" data-t="bank"></button>
+    <!-- Phase 1: Abgabe -->
+    <div id="p1" hidden>
+      <div id="p1form">
+        <section class="box ro">
+          <h2><span>1</span><b data-t="t1"></b></h2>
+          <p class="date" id="abgabeTxt"></p>
+          <p data-t="t1info"></p>
+          <div class="slots" id="slots"></div>
+        </section>
+        <section class="box li">
+          <h2><span>2</span><b data-t="t2"></b></h2>
+          <div class="choice" id="art">
+            <button type="button" data-v="TWINT" data-t="twint"></button>
+            <button type="button" data-v="Bank" data-t="bank"></button>
+          </div>
+          <div id="twintBox" hidden><label><span data-t="twintNr"></span><input id="twintNr" type="tel" autocomplete="tel" inputmode="tel" placeholder="079 123 45 67"></label><small id="twintHint"></small></div>
+          <p id="bankInfo" hidden data-t="bankInfo"></p>
+        </section>
+        <button class="btn" id="save" data-t="save"></button>
+        <p class="err" id="err"></p>
       </div>
-      <div id="twintBox" hidden><label><span data-t="twintNr"></span><input id="twintNr" type="tel" autocomplete="tel" inputmode="tel" placeholder="079 123 45 67"></label><small id="twintHint"></small></div>
-      <p id="bankInfo" hidden data-t="bankInfo"></p>
-    </section>
-
-    <button class="btn" id="save" data-t="save"></button>
-    <p class="err" id="err"></p>
-    <div id="done" class="box bb" hidden>
-      <p class="ok" id="doneTxt"></p>
-      <p id="doneMore"></p>
-      <a class="btn" id="gcal" target="_blank" rel="noopener" data-t="gcal"></a>
-      <button class="btn ghost" id="ics" type="button" data-t="ics"></button>
+      <div id="done" class="box bb" hidden>
+        <p class="ok" id="doneTxt"></p>
+        <p id="doneMore"></p>
+        <a class="btn" id="gcal" target="_blank" rel="noopener" data-t="gcal"></a>
+        <button class="btn ghost" id="ics" type="button" data-t="ics"></button>
+        <p><button class="link" id="edit" type="button" data-t="edit"></button></p>
+      </div>
     </div>
 
-    <section class="box bb" id="teileBox" hidden>
-      <h2><span>3</span><b data-t="t3"></b></h2>
-      <div id="teile"></div>
-      <div id="wahlBox">
-        <p data-t="wahlQ"></p>
-        <div class="choice" id="wahl">
-          <button type="button" data-v="Abholen" id="wAb"></button>
-          <button type="button" data-v="Ueberlassen" data-t="wUe"></button>
+    <!-- Phase 2: Abholung -->
+    <div id="p2" hidden>
+      <section class="box bb">
+        <h2><b data-t="t3"></b></h2>
+        <p class="date" id="endeTxt"></p>
+        <div id="teile"></div>
+      </section>
+      <section class="box ro" id="wahlBox" hidden>
+        <h2><b data-t="wahlQ"></b></h2>
+        <div id="wahlForm">
+          <div class="choice col" id="wahl">
+            <button type="button" data-v="Abholen" id="wAb"></button>
+            <button type="button" data-v="Ueberlassen" data-t="wUe"></button>
+          </div>
+          <p><small data-t="wUeInfo"></small></p>
+          <button class="btn" id="saveWahl" data-t="save"></button>
+          <p class="err" id="errWahl"></p>
         </div>
-        <p><small data-t="wUeInfo"></small></p>
-        <p class="ok" id="wahlOk"></p>
-      </div>
-    </section>
+        <div id="wahlDone" hidden>
+          <p class="ok" id="wahlOk"></p>
+          <p id="wahlMore"></p>
+          <a class="btn" id="gcal2" target="_blank" rel="noopener" data-t="gcal" hidden></a>
+          <button class="btn ghost" id="ics2" type="button" data-t="ics" hidden></button>
+          <p><button class="link" id="edit2" type="button" data-t="edit"></button></p>
+        </div>
+      </section>
+    </div>
   </main>
   <footer>SECONDHAND AMONG FRIENDS · JOSY, NEUE HARD 10, 8005 ZÜRICH · SEC.AMONGFRIENDS@GMAIL.COM · @SEC.AMONGFRIENDS</footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="owner.js?v=4"></script>
+<script src="owner.js?v=5"></script>
 </body>
 </html>

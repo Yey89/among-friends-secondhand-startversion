@@ -251,28 +251,28 @@ function mailStatus(o) {
   const sold = its.filter(i => i.status === "Verkauft" && (!i.ausbezahlt_am || (i.verkauf_datum && i.verkauf_datum >= iso(ab.abgabe))));
   const left = its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status));
   const sum = sold.reduce((s, i) => s + shares(i).owner, 0);
-  gmail(o.email, `Dein Stand – noch 3 Tage bei Secondhand among Friends`,
+  gmail(o.email, `Deine Runde endet bald – bitte abholen oder überlassen wählen`,
 `Hallo ${firstName(o)}
 
-Deine Runde bei uns endet am ${langD(ab.ende)}. Hier ist dein aktueller Stand:
+Deine Runde bei Secondhand among Friends endet am ${langD(ab.ende)}. Hier ist dein aktueller Stand:
 
 Verkauft (${sold.length}):
 ${sold.map(i => `– ${i.titel || i.nr} · ${chf(i.verkauf_preis || i.preis)} → für dich ${chf(shares(i).owner)}`).join("\n") || "– noch nichts"}
 
 Noch da (${left.length}):
 ${left.map(i => `– ${i.titel || i.nr}`).join("\n") || "– nichts mehr, alles verkauft!"}
+${sold.length ? `\nDein Anteil bis jetzt: ${chf(sum)}. Die Auszahlung kommt innerhalb einer Woche nach dem ${kurzD(ab.ende)}.\n` : ""}
+${left.length ? `Abholung: ${langD(ab.abholung)}, zwischen 9.30 und 11.30 Uhr im Josy, der Abteilung für Kreislaufwirtschaft der Stadt Zürich (Neue Hard 10, 8005 Zürich).
 
-${sold.length ? `Dein Anteil bis jetzt: ${chf(sum)}. Die Auszahlung kommt innerhalb einer Woche nach dem ${kurzD(ab.ende)}.\n\n` : ""}${left.length ? `Bitte sag uns bis ${langD(ab.ende)}, was mit deinen unverkauften Teilen passieren soll – abholen am ${langD(ab.abholung)} zwischen 9.30 und 11.30 Uhr, oder uns fürs Upcycling überlassen:
+Bitte gib uns bis ${langD(ab.ende)} an, ob du deine unverkauften Teile abholen kommst oder ob du sie uns fürs Upcycling überlässt:
 👉 Abholen oder überlassen wählen:
 ${ownerLink(o)}
 
-Entscheidest du dich fürs Überlassen, informieren wir dich, sobald aus deinem Teil etwas Neues entstanden ist und verkauft wird – dann bekommst du 20 %.
-
-` : `Deinen Stand siehst du auch hier:
+Überlässt du sie uns, informieren wir dich, sobald aus deinem Teil etwas Neues entstanden ist und verkauft wird – dann bekommst du 20 %.` : `Deinen Stand siehst du auch hier:
 👉 Meine Teile:
-${ownerLink(o)}
+${ownerLink(o)}`}
 
-`}${SIGN}`);
+${SIGN}`);
 }
 
 /* ---------- OWNER ---------- */
