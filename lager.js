@@ -26,7 +26,7 @@ const monthLabel = d => { if (!d) return "–"; const x = new Date(d); return MO
 function toast(t, ms = 2600) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms); }
 function nice(e) { const m = (e && e.message) || String(e); return /fetch|network/i.test(m) ? "Keine Verbindung." : m; }
 
-let ITEMS = [], OWNERS = [], ANM = [], EIN = [], URLS = {}, TAB = "teile", FILTER = "aktiv";
+let ITEMS = [], OWNERS = [], ANM = [], EIN = [], URLS = {}, TAB = "teile", FILTER = "alle";
 
 /* ---------- Anteile ---------- */
 function shares(it) {
@@ -92,11 +92,12 @@ $("panel").addEventListener("click", e => { if (e.target === $("panel") || e.tar
 
 /* ---------- TEILE ---------- */
 function renderTeile() {
-  const f = { aktiv: i => IM_LADEN.includes(i.status), verkauft: i => i.status === "Verkauft", holtab: i => i.status === "Holt ab", ueberlassen: i => i.status === "Überlassen", alle: () => true }[FILTER];
+  const FIL = { alle: () => true, aktiv: i => IM_LADEN.includes(i.status), verkauft: i => i.status === "Verkauft", holtab: i => i.status === "Holt ab", abgeholt: i => i.status === "Abgeholt", ueberlassen: i => i.status === "Überlassen" };
+  const f = FIL[FILTER] || FIL.alle;
   const list = ITEMS.filter(f);
   $("t-teile").innerHTML = `
     <div class="bar"><h2 class="grow" style="margin:0">Teile</h2>
-      <div class="chips">${[["aktiv", "Im Laden"], ["verkauft", "Verkauft"], ["holtab", "Holt ab"], ["ueberlassen", "Überlassen"], ["alle", "Alle"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="chips">${[["alle", "Alle"], ["aktiv", "Verfügbar"], ["verkauft", "Verkauft"], ["ueberlassen", "Überlassen"], ["holtab", "Holt ab"], ["abgeholt", "Abgeholt"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t} <small>${ITEMS.filter(FIL[k]).length}</small></button>`).join("")}</div>
       <button class="btn" data-new-item>+ Neues Teil</button></div>
     <div class="grid">${list.map(i => `<button class="it" data-item="${i.id}"><div class="ph">${thumb(i.foto_pfad) ? `<img src="${esc(thumb(i.foto_pfad))}" alt="" loading="lazy">` : ""}</div>
       <div class="b"><b>${esc(i.titel || i.nr)}</b>${esc(i.nr)} · ${esc(i.groesse || "–")} · ${i.preis != null ? chf(i.preis) : "–"}<br>${esc(ownerName(i.owner_id))}<br><span class="st ${esc(i.status)}">${esc(i.status)}</span></div></button>`).join("") || "<p>Keine Teile.</p>"}</div>`;
