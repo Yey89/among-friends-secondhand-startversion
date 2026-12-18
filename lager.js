@@ -204,7 +204,7 @@ function rundeVon(x) {            // akzeptiert Abgabe-Sonntag oder (alt) einen 
 function ablauf(key) {
   const abgabe = rundeVon(key); if (!abgabe) return null;
   const ende = addD(abgabe, 27);
-  return { abgabe, start: addD(abgabe, 3), ende, abholung: addD(ende, 1), status: addD(ende, -3) };
+  return { abgabe, start: addD(abgabe, iso(abgabe) === "2027-01-31" ? 6 : 3), ende, abholung: addD(ende, 1), status: addD(ende, -3) };
 }
 const rundeLabel = key => { const a = ablauf(key); return a ? `Runde ${kurzD2(a.start)} – ${kurzD2(a.ende)}` : "–"; };
 const kurzD2 = d => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getFullYear()).slice(2)}`;

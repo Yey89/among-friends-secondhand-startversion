@@ -108,7 +108,7 @@ function render() {
   const ab = pd(D.abgabe_datum);
   $("hallo").textContent = t.hallo(D.vorname || "");
   if (!ab) { $("intro").textContent = t.noDate; $("p1").hidden = $("p2").hidden = true; return; }
-  const start = addD(ab, 3), ende = addD(ab, 27), abhol = addD(ab, 28), runde = `${shortD(start)} – ${shortD(ende)}`;
+  const start = addD(ab, D.abgabe_datum.slice(0, 10) === "2027-01-31" ? 6 : 3), ende = addD(ab, 27), abhol = addD(ab, 28), runde = `${shortD(start)} – ${shortD(ende)}`;
   // Phase 2, sobald die Teile erfasst sind oder der Abgabe-Sonntag vorbei ist
   const phase2 = D.teile.length > 0 || new Date() > addD(ab, 1);
   $("intro").textContent = phase2 || (D.abgabe_slot && !EDIT1) ? t.intro2(runde) : t.intro1(runde);

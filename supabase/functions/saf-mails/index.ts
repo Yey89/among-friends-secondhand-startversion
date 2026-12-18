@@ -23,7 +23,7 @@ const slotEnd = (s: string) => { const [h, m] = s.split(":").map(Number), t = h 
 const slotTxt = (s: string) => `${s.replace(":", ".")}–${slotEnd(s)} Uhr`;
 const chf = (n: number) => "CHF " + (Math.round(n * 100) / 100).toFixed(2);
 const heute = () => pd(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date()));
-const ablauf = (abgabe: string) => { const a = pd(abgabe); return { abgabe: a, start: add(a, 3), ende: add(a, 27), abholung: add(a, 28), status: add(a, 24) }; };
+const ablauf = (abgabe: string) => { const a = pd(abgabe); return { abgabe: a, start: add(a, iso(a) === "2027-01-31" ? 6 : 3), ende: add(a, 27), abholung: add(a, 28), status: add(a, 24) }; };
 const link = (o: any) => `${SITE}/owner.html?k=${o.zugang_token}&l=de`;
 const first = (o: any) => String(o.voller_name || o.profilname || "").split(" ")[0];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));

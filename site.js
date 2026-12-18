@@ -131,7 +131,7 @@ document.querySelectorAll("[data-size]").forEach(box => {
   let r = first; const now = new Date();
   while (r < now) r = add(r, 28);
   const opts = ['<option value="">no preference</option>'];
-  for (let i = 0; i < 8; i++, r = add(r, 28)) opts.push(`<option value="${iso(r)}">${fmt(add(r, 3))} – ${fmt(add(r, 27))} ${add(r, 27).getFullYear()}</option>`);
+  for (let i = 0; i < 8; i++, r = add(r, 28)) opts.push(`<option value="${iso(r)}">${fmt(add(r, iso(r) === "2027-01-31" ? 6 : 3))} – ${fmt(add(r, 27))} ${add(r, 27).getFullYear()}</option>`);
   sel.innerHTML = opts.join("");
 })();
 const picked = sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v);
