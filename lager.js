@@ -316,6 +316,7 @@ function renderOwner() {
         ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail</button>` : ""}
         ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
         ${s.holtAb ? `<button class="btn li" data-abgeholt="${o.id}">abgeholt ✓</button>` : ""}
+        ${s.inShop && o.wahl_unverkauft ? `<button class="ghost" data-abschluss="${o.id}" title="Normalerweise automatisch am Sonntag nach Verkaufsende">Runde jetzt abschliessen</button>` : ""}
         <button class="ghost" data-monat="${o.id}">Runde</button>
         ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
         <button class="ghost" data-pay="${o.id}" ${s.open > 0 ? `title="Erst klicken, wenn ihr das Geld überwiesen habt"` : `disabled title="Noch nichts offen"`}>als ausbezahlt markieren</button></td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
@@ -352,6 +353,16 @@ async function markAbgeholt(id) {
   const { data, error } = await sb.from("items").update({ status: "Abgeholt" }).in("id", ids).select();
   if (error) return toast(nice(error), 5000);
   ITEMS = ITEMS.map(x => (data.find(d => d.id === x.id)) || x); renderAll(); toast("Als abgeholt markiert");
+}
+
+async function rundeAbschliessen(id) {
+  const o = OWNERS.find(x => x.id === id); if (!o || !o.wahl_unverkauft) return;
+  const ziel = o.wahl_unverkauft === "Ueberlassen" ? "Überlassen" : "Holt ab";
+  const ids = ITEMS.filter(i => i.owner_id === id && IM_LADEN.includes(i.status)).map(i => i.id);
+  if (!ids.length || !confirm(`Runde von ${ownerName(id)} jetzt abschliessen?\n${ids.length} unverkaufte Teile → «${ziel}». Sie verschwinden damit aus dem Online-Shop.\n\n(Passiert sonst automatisch am Sonntag nach Verkaufsende.)`)) return;
+  const { data, error } = await sb.from("items").update({ status: ziel }).in("id", ids).select();
+  if (error) return toast(nice(error), 5000);
+  ITEMS = ITEMS.map(x => (data.find(d => d.id === x.id)) || x); renderAll(); toast(`${ids.length} Teile → ${ziel}`);
 }
 
 /* ---------- ANMELDUNGEN ---------- */
@@ -460,6 +471,7 @@ document.addEventListener("click", e => {
   const ab = t.closest("[data-absage]"); if (ab) { const x = ANM.find(y => y.id === ab.dataset.absage); if (x) mailAbsage(x); }
   const mo = t.closest("[data-monat]"); if (mo) setMonth(mo.dataset.monat);
   const ag = t.closest("[data-abgeholt]"); if (ag) markAbgeholt(ag.dataset.abgeholt);
+  const abs = t.closest("[data-abschluss]"); if (abs) rundeAbschliessen(abs.dataset.abschluss);
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
 boot();
