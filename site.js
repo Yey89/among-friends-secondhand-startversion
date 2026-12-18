@@ -91,9 +91,9 @@ document.querySelectorAll("[data-size]").forEach(box => {
 (function months() {
   const sel = $("f-monat"), names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1;
-  if (y < 2027 || (y === 2027 && m < 1)) { y = 2027; m = 1; } // erste Runde: Februar 2027 (Probelauf)
+  if (y < 2027 || (y === 2027 && m < 2)) { y = 2027; m = 2; } // erste öffentliche Runde: März 2027
   const opts = ['<option value="">no preference</option>'];
-  for (let i = 0; i < 9; i++) { const d = new Date(y, m + i, 1); opts.push(`<option value="${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01">${names[d.getMonth()]} ${d.getFullYear()}</option>`); }
+  for (let i = 0; i < 8; i++) { const d = new Date(y, m + i, 1); opts.push(`<option value="${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01">${names[d.getMonth()]} ${d.getFullYear()}</option>`); }
   sel.innerHTML = opts.join("");
 })();
 const picked = sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v);
