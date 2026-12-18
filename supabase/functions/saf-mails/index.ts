@@ -94,9 +94,9 @@ ${SIGN}`);
   return "sent";
 }
 
-async function mailErinnerung(o: any) {
+async function mailErinnerung(o: any, test = false) {
   const ab = ablauf(o.abgabe_datum);
-  await send(o.email, "Bald ist es so weit – wir freuen uns auf dich!",
+  await send(test ? REPLY : o.email, (test ? "[Test] " : "") + "Bald ist es so weit – wir freuen uns auf dich!",
 `Hallo ${first(o)}
 
 Am Sonntag ist es so weit: Wir können es kaum erwarten, dich und deine Stücke kennenzulernen!
@@ -117,6 +117,7 @@ Bitte mitbringen:
 
 Bis Sonntag!
 ${SIGN}`);
+  if (test) return;
   await sb.from("owners").update({ erinnerung_mail_am: new Date().toISOString() }).eq("id", o.id);
 }
 
@@ -178,6 +179,7 @@ Deno.serve(async (req) => {
     if (p.type === "anmeldung") r = await mailAnmeldung(p.id);
     else if (p.type === "zusage") r = await mailZusage(p.id);
     else if (p.type === "daily") r = await daily();
+    else if (p.type === "test_erinnerung") { const { data: o } = await sb.from("owners").select("*").eq("id", p.id).single(); await mailErinnerung(o, true); r = "test sent"; }
     else return new Response("unknown", { status: 400 });
     return new Response(JSON.stringify({ ok: true, r }), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
