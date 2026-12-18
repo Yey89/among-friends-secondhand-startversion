@@ -210,7 +210,8 @@ Vielen Dank für deine Anmeldung! Wir freuen uns sehr: Du bist im ${monthLabel(o
 Deine Abgabe: ${langD(ab.abgabe)}, zwischen 11.30 und 14 Uhr
 im Josy, der Abteilung für Kreislaufwirtschaft der Stadt Zürich (Neue Hard 10, 8005 Zürich).
 
-Bitte wähle hier dein Zeitfenster (30 Minuten) und wie du dein Geld erhalten möchtest:
+Bitte wähle dein Zeitfenster (30 Minuten) und wie du dein Geld erhalten möchtest:
+👉 Zeitfenster & Auszahlung wählen:
 ${ownerLink(o)}
 
 Kurz zur Erinnerung:
@@ -252,6 +253,7 @@ Noch da (${left.length}):
 ${left.map(i => `– ${i.titel || i.nr}`).join("\n") || "– nichts mehr, alles verkauft!"}
 
 ${sold.length ? `Dein Anteil bis jetzt: ${chf(sum)}. Die Auszahlung kommt innerhalb einer Woche nach dem ${kurzD(ab.ende)}.\n\n` : ""}${left.length ? `Bitte sag uns bis ${langD(ab.ende)}, was mit deinen unverkauften Teilen passieren soll – abholen am ${langD(ab.abholung)} zwischen 9.30 und 11.30 Uhr, oder uns fürs Upcycling überlassen:
+👉 Abholen oder überlassen wählen:
 ${ownerLink(o)}
 
 Entscheidest du dich fürs Überlassen, informieren wir dich, sobald aus deinem Teil etwas Neues entstanden ist und verkauft wird – dann bekommst du 20 %.
