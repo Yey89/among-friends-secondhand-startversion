@@ -166,27 +166,136 @@ async function sellItem(id) {
   ITEMS = ITEMS.map(x => x.id === id ? data : x); closePanel(); renderAll(); toast("Als verkauft gebucht · steht jetzt in den Finanzen");
 }
 
+/* ---------- Daten-Helfer (Monatsablauf) ---------- */
+// Ablauf: Abgabe = Sonntag nach dem letzten Samstag des Vormonats · Verkauf ab 1. Mittwoch · Ende letzter Samstag · Abholung Sonntag danach
+const pd = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d || 1); };
+const iso = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : null;
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const lastSat = (y, m0) => { let d = new Date(y, m0 + 1, 0); while (d.getDay() !== 6) d = addD(d, -1); return d; };
+function ablauf(monat) {
+  const m = pd(monat); if (!m) return null;
+  const y = m.getFullYear(), mo = m.getMonth();
+  let start = new Date(y, mo, 1); while (start.getDay() !== 3) start = addD(start, 1);
+  const ende = lastSat(y, mo);
+  return { abgabe: addD(lastSat(y, mo - 1), 1), start, ende, abholung: addD(ende, 1), status: addD(ende, -3) };
+}
+const WT = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const langD = d => d ? `${WT[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]} ${d.getFullYear()}` : "–";
+const kurzD = d => d ? `${WT[d.getDay()].slice(0, 2)} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.` : "–";
+const SLOTS = ["11:30", "12:00", "12:30", "13:00", "13:30"];
+const slotEnd = s => { const [h, m] = s.split(":").map(Number), t = h * 60 + m + 30; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+const slotTxt = s => s ? `${s.replace(":", ".")}–${slotEnd(s).replace(":", ".")} Uhr` : "–";
+const ownerLink = o => new URL("owner.html?k=" + o.zugang_token + "&l=de", location.href).href;
+const firstName = o => (o.voller_name || o.profilname || "").split(" ")[0];
+const ADRESSE = "Josy, Neue Hard 10, 8005 Zürich";
+const SIGN = "Herzliche Grüsse\nYesim & Anastasia\nSecondhand among Friends\nsec.amongfriends@gmail.com · @sec.amongfriends";
+function gmail(to, su, body) {
+  window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(TEAM_MAIL)}&view=cm&fs=1&to=${encodeURIComponent(to || "")}&su=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
+}
+function calLink(o) {
+  const d = pd(o.abgabe_datum); if (!d || !o.abgabe_slot) return null;
+  const ymd = iso(d).replace(/-/g, ""), t1 = o.abgabe_slot.replace(":", "") + "00", t2 = slotEnd(o.abgabe_slot).replace(":", "") + "00";
+  const txt = `Abgabe Owner: ${o.voller_name || o.profilname} (${o.id})`;
+  const det = `${o.email || ""}\nAuszahlung: ${o.auszahlung_art === "TWINT" ? "TWINT " + (o.twint_nummer || "") : o.auszahlung_art === "Bank" ? "Bankverbindung bei Abgabe" : "–"}\nPauschale CHF 50 kassieren`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=${encodeURIComponent(TEAM_MAIL)}&text=${encodeURIComponent(txt)}&dates=${ymd}T${t1}/${ymd}T${t2}&ctz=Europe/Zurich&location=${encodeURIComponent(ADRESSE)}&details=${encodeURIComponent(det)}`;
+}
+
+/* ---------- E-Mails ---------- */
+function mailZusage(o) {
+  const ab = ablauf(o.verkaufs_monat); if (!ab) return toast("Bitte zuerst den Monat setzen.", 4000);
+  gmail(o.email, `Du bist dabei – Secondhand among Friends im ${monthLabel(o.verkaufs_monat)}`,
+`Hallo ${firstName(o)}
+
+Vielen Dank für deine Anmeldung! Wir freuen uns sehr: Du bist im ${monthLabel(o.verkaufs_monat)} als Owner bei Secondhand among Friends dabei.
+
+Deine Abgabe: ${langD(ab.abgabe)}, zwischen 11.30 und 14 Uhr
+im Josy, der Abteilung für Kreislaufwirtschaft der Stadt Zürich (Neue Hard 10, 8005 Zürich).
+
+Bitte wähle hier dein Zeitfenster (30 Minuten) und wie du dein Geld erhalten möchtest:
+${ownerLink(o)}
+
+Kurz zur Erinnerung:
+– Bis zu 20 Teile, nur Kleidung, gewaschen und ohne Flecken oder Löcher
+– Die Pauschale von CHF 50 bezahlst du bei der Abgabe (bar, Karte oder TWINT)
+– Verkauf: ${kurzD(ab.start)} bis ${kurzD(ab.ende)} · Abholung: ${kurzD(ab.abholung)}, 9.30–11.30 Uhr
+
+Wir freuen uns auf dich und deine Teile!
+
+${SIGN}`);
+}
+function mailAbsage(a) {
+  gmail(a.email, "Deine Anmeldung bei Secondhand among Friends",
+`Hallo ${a.vorname}
+
+Vielen Dank für deine Anmeldung und dein Interesse an Secondhand among Friends – das freut uns sehr.
+
+Leider können wir dich diesmal nicht als Owner aufnehmen. Wir haben pro Monat nur wenige Plätze und achten darauf, dass Grössen und Stile im Laden gut zusammenpassen.
+
+Wir behalten deine Anmeldung gerne und melden uns, falls es zu einem späteren Zeitpunkt passt. Und natürlich bist du jederzeit herzlich willkommen, bei uns im Josy, der Abteilung für Kreislaufwirtschaft der Stadt Zürich (Neue Hard 10, 8005 Zürich), vorbeizuschauen.
+
+${SIGN}`);
+}
+function mailStatus(o) {
+  const ab = ablauf(o.verkaufs_monat); if (!ab) return toast("Bitte zuerst den Monat setzen.", 4000);
+  const its = ITEMS.filter(i => i.owner_id === o.id);
+  const sold = its.filter(i => i.status === "Verkauft" && (!i.verkauf_datum || i.verkauf_datum >= iso(ab.abgabe)));
+  const left = its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status));
+  const sum = sold.reduce((s, i) => s + shares(i).owner, 0);
+  gmail(o.email, `Dein Stand – noch 3 Tage bei Secondhand among Friends`,
+`Hallo ${firstName(o)}
+
+Dein Monat bei uns endet am ${langD(ab.ende)}. Hier ist dein aktueller Stand:
+
+Verkauft (${sold.length}):
+${sold.map(i => `– ${i.titel || i.nr} · ${chf(i.verkauf_preis || i.preis)} → für dich ${chf(shares(i).owner)}`).join("\n") || "– noch nichts"}
+
+Noch da (${left.length}):
+${left.map(i => `– ${i.titel || i.nr}`).join("\n") || "– nichts mehr, alles verkauft!"}
+
+${sold.length ? `Dein Anteil bis jetzt: ${chf(sum)}. Die Auszahlung kommt innerhalb einer Woche nach dem ${kurzD(ab.ende)}.\n\n` : ""}${left.length ? `Bitte sag uns bis ${langD(ab.ende)}, was mit deinen unverkauften Teilen passieren soll – abholen am ${langD(ab.abholung)} zwischen 9.30 und 11.30 Uhr, oder uns fürs Upcycling überlassen:
+${ownerLink(o)}
+
+Entscheidest du dich fürs Überlassen, informieren wir dich, sobald aus deinem Teil etwas Neues entstanden ist und verkauft wird – dann bekommst du 20 %.
+
+` : ""}${SIGN}`);
+}
+
 /* ---------- OWNER ---------- */
 function ownerStats(o) {
   const its = ITEMS.filter(i => i.owner_id === o.id), sold = its.filter(i => i.status === "Verkauft");
   const earned = sold.reduce((s, i) => s + shares(i).owner, 0), open = sold.filter(i => !i.ausbezahlt_am).reduce((s, i) => s + shares(i).owner, 0);
   return { total: its.length, inShop: its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status)).length, sold: sold.length, earned, open };
 }
+function termine() {
+  const heute = iso(new Date());
+  const tage = [...new Set(OWNERS.filter(o => o.abgabe_datum && o.abgabe_datum >= heute).map(o => o.abgabe_datum))].sort().slice(0, 3);
+  if (!tage.length) return "";
+  return `<h3 style="margin-top:1.4rem">Abgabe-Termine</h3><div class="cards">${tage.map(t => `<div class="kpi" style="min-width:240px"><small>${langD(pd(t))}</small>
+    ${SLOTS.map(s => { const o = OWNERS.find(x => x.abgabe_datum === t && x.abgabe_slot === s); return `<div class="slot">${slotTxt(s)} · ${o ? `<strong class="sn">${esc(o.voller_name || o.profilname)}</strong>` : "<i>frei</i>"}</div>`; }).join("")}
+    ${(() => { const off = OWNERS.filter(x => x.abgabe_datum === t && !x.abgabe_slot); return off.length ? `<div class="slot"><small>noch ohne Zeit: ${off.map(x => esc(firstName(x))).join(", ")}</small></div>` : ""; })()}</div>`).join("")}</div>`;
+}
 function renderOwner() {
   const os = OWNERS.filter(o => o.id !== SELF), self = OWNERS.find(o => o.id === SELF);
   const selfSold = ITEMS.filter(i => i.owner_id === SELF && i.status === "Verkauft");
   const openTotal = os.reduce((s, o) => s + ownerStats(o).open, 0);
   $("t-owner").innerHTML = `
-    <h2>Owner</h2><p>Hier steht, was wir den Owners noch auszahlen müssen. Die Pauschale ist schon beim Start bezahlt und zählt hier nicht.</p>
+    <h2>Owner</h2><p>Monat, Abgabe-Termin, Auszahlung und was mit unverkauften Teilen passiert. Die Pauschale ist schon beim Start bezahlt und zählt hier nicht.</p>
     <div class="cards"><div class="kpi ro"><small>Noch auszuzahlen, alle Owner</small><b>${chf(openTotal)}</b></div>
       <div class="kpi"><small>Owner</small><b>${os.length}</b></div>
       ${self ? `<div class="kpi li"><small>Eigene Teile verkauft (100 % uns)</small><b>${selfSold.length} · ${chf(selfSold.reduce((s, i) => s + (Number(i.verkauf_preis) || 0), 0))}</b></div>` : ""}</div>
-    <table class="t"><tr><th>Owner</th><th>Kontakt</th><th class="n">Teile</th><th class="n">Im Laden</th><th class="n">Verkauft</th><th class="n">Verdient (80 %)</th><th class="n">Offen</th><th></th></tr>
-    ${os.map(o => { const s = ownerStats(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)}</small></td>
-      <td>${esc(o.email || "")}<br><small>${esc(o.telefon || "")} ${esc(o.instagram || "")}</small></td>
-      <td class="n">${s.total}</td><td class="n">${s.inShop}</td><td class="n">${s.sold}</td><td class="n">${chf(s.earned)}</td><td class="n"><b>${chf(s.open)}</b></td>
-      <td>${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc((o.voller_name || "").split(" ")[0])}">E-Mail</button>` : ""}
-      ${s.open > 0 ? `<button class="btn ro" data-pay="${o.id}">Ausbezahlt</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
+    ${termine()}
+    <table class="t"><tr><th>Owner</th><th>Monat · Abgabe</th><th>Auszahlung</th><th>Unverkauft</th><th class="n">Teile</th><th class="n">Verkauft</th><th class="n">Offen</th><th></th></tr>
+    ${os.map(o => { const s = ownerStats(o), cl = calLink(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)} · ${esc(o.email || "")}</small></td>
+      <td>${o.verkaufs_monat ? `<b>${monthLabel(o.verkaufs_monat)}</b><br><small>${kurzD(pd(o.abgabe_datum))} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : "<small>kein Monat</small>"}</td>
+      <td>${o.auszahlung_art === "TWINT" ? `TWINT<br><small>${esc(o.twint_nummer || "")}</small>` : o.auszahlung_art === "Bank" ? "Bank<br><small>bei Abgabe verlangen</small>" : "<small>offen</small>"}</td>
+      <td>${o.wahl_unverkauft === "Abholen" ? "holt ab" : o.wahl_unverkauft === "Ueberlassen" ? "überlässt uns" : "<small>–</small>"}</td>
+      <td class="n">${s.total}<br><small>${s.inShop} im Laden</small></td><td class="n">${s.sold}</td><td class="n"><b>${chf(s.open)}</b></td>
+      <td class="acts-s">
+        ${o.email && o.verkaufs_monat ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail</button>` : ""}
+        ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
+        <button class="ghost" data-monat="${o.id}">Monat</button>
+        ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
+        ${s.open > 0 ? `<button class="btn ro" data-pay="${o.id}">Ausbezahlt</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
     </table>`;
 }
 async function payOwner(id) {
@@ -196,38 +305,65 @@ async function payOwner(id) {
   if (error) return toast(nice(error), 5000);
   ITEMS = ITEMS.map(x => (data.find(d => d.id === x.id)) || x); renderAll(); toast("Als ausbezahlt markiert");
 }
+const askMonth = (def) => {
+  const v = prompt("Für welchen Monat? (z. B. 2027-03)", def ? String(def).slice(0, 7) : "");
+  if (v == null) return undefined;
+  return /^\d{4}-\d{2}$/.test(v.trim()) ? v.trim() + "-01" : (toast("Bitte so eingeben: 2027-03", 4000), undefined);
+};
+async function setMonth(id) {
+  const o = OWNERS.find(x => x.id === id); if (!o) return;
+  const m = askMonth(o.verkaufs_monat); if (!m) return;
+  const neu = m !== o.verkaufs_monat;
+  const patch = { verkaufs_monat: m, abgabe_datum: iso(ablauf(m).abgabe) };
+  if (neu) Object.assign(patch, { abgabe_slot: null, wahl_unverkauft: null, wahl_am: null });
+  const r = await sb.from("owners").update(patch).eq("id", id).select().single();
+  if (r.error) return toast(nice(r.error), 5000);
+  OWNERS = OWNERS.map(x => x.id === id ? r.data : x); renderAll(); toast(`${monthLabel(m)} · Abgabe ${kurzD(pd(r.data.abgabe_datum))}`);
+}
 
 /* ---------- ANMELDUNGEN ---------- */
+function anmRow(a) {
+  return `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${monthLabel(a.wunsch_monat)}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Reserviert" : ""}">${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}</span></td></tr>`;
+}
 function renderAnm() {
-  const order = { Neu: 0, Warteliste: 1, Angenommen: 2, Absage: 3 };
-  const list = ANM.slice().sort((a, b) => (order[a.status] - order[b.status]) || (b.created_at > a.created_at ? 1 : -1));
+  const order = { Neu: 0, Warteliste: 1, Angenommen: 2 };
+  const sorted = ANM.slice().sort((a, b) => ((order[a.status] ?? 9) - (order[b.status] ?? 9)) || (b.created_at > a.created_at ? 1 : -1));
+  const aktiv = sorted.filter(a => a.status !== "Absage"), ab = sorted.filter(a => a.status === "Absage");
+  const head = `<tr><th>Eingang</th><th>Name</th><th>Grösse oben</th><th>Grösse unten</th><th>Wunschmonat</th><th>Status</th></tr>`;
   $("t-anm").innerHTML = `<h2>Owner-Anmeldungen</h2><p>Antippen, um anzunehmen oder abzulehnen. Wichtig ist vor allem die Grösse.</p>
-    <table class="t"><tr><th>Eingang</th><th>Name</th><th>Grösse oben</th><th>Grösse unten</th><th>Wunschmonat</th><th>Status</th></tr>
-    ${list.map(a => `<tr class="click" data-anm="${a.id}"><td>${fmtD(a.created_at)}</td><td><b>${esc(a.vorname)} ${esc(a.nachname || "")}</b></td><td>${esc(a.groesse_oben || "–")}</td><td>${esc(a.groesse_unten || "–")}</td><td>${monthLabel(a.wunsch_monat)}</td><td><span class="st ${a.status === "Angenommen" ? "Verkauft" : a.status === "Neu" ? "Reserviert" : ""}">${esc(a.status)}</span></td></tr>`).join("") || `<tr><td colspan="6">Keine Anmeldungen.</td></tr>`}</table>`;
+    <table class="t">${head}${aktiv.map(anmRow).join("") || `<tr><td colspan="6">Keine offenen Anmeldungen.</td></tr>`}</table>
+    ${ab.length ? `<h3 style="margin-top:2rem">Abgelehnt (${ab.length})</h3><p><small>Bleiben gespeichert, falls ihr später darauf zurückkommen wollt.</small></p><table class="t muted">${head}${ab.map(anmRow).join("")}</table>` : ""}`;
 }
 function anmPanel(a) {
+  const o = a.owner_id ? OWNERS.find(x => x.id === a.owner_id) : null;
   openPanel(`<h2>${esc(a.vorname)} ${esc(a.nachname || "")}</h2>
-    <dl class="kv"><dt>Status</dt><dd>${esc(a.status)}${a.owner_id ? " · " + esc(a.owner_id) : ""}</dd><dt>E-Mail</dt><dd>${esc(a.email)}</dd><dt>Telefon</dt><dd>${esc(a.telefon || "–")}</dd>
+    <dl class="kv"><dt>Status</dt><dd>${esc(a.status === "Absage" ? "Abgelehnt" : a.status)}${a.owner_id ? " · " + esc(a.owner_id) : ""}</dd><dt>E-Mail</dt><dd>${esc(a.email)}</dd><dt>Telefon</dt><dd>${esc(a.telefon || "–")}</dd>
     <dt>Instagram</dt><dd>${esc(a.instagram || "–")}</dd><dt>Grösse oben</dt><dd><b>${esc(a.groesse_oben || "–")}</b></dd><dt>Grösse unten</dt><dd><b>${esc(a.groesse_unten || "–")}</b></dd>
     <dt>Wunschmonat</dt><dd>${monthLabel(a.wunsch_monat)}</dd><dt>Nachricht</dt><dd>${esc(a.nachricht || "–")}</dd><dt>Eingang</dt><dd>${fmtD(a.created_at)}</dd></dl>
     <div class="acts">
-      ${a.status !== "Angenommen" ? `<button class="btn li" data-accept="${a.id}">Annehmen</button>` : ""}
-      ${a.status !== "Absage" && a.status !== "Angenommen" ? `<button class="btn ro" data-reject="${a.id}">Ablehnen</button>` : ""}
-      <button class="btn" data-mail="${esc(a.email)}" data-name="${esc(a.vorname)}">E-Mail schreiben</button>
+      ${a.status === "Neu" || a.status === "Warteliste" ? `<button class="btn li" data-accept="${a.id}">Annehmen</button><button class="btn ro" data-reject="${a.id}">Ablehnen</button>` : ""}
+      ${a.status === "Angenommen" && o ? `<button class="btn" data-zusage="${o.id}">E-Mail schreiben</button>` : ""}
+      ${a.status === "Absage" ? `<button class="btn" data-absage="${a.id}">E-Mail schreiben</button><button class="ghost" data-accept="${a.id}">Doch annehmen</button>` : ""}
     </div>
-    <p class="note">«Annehmen» legt sie als Owner an (80 % / 20 %). Danach steht sie im Tab «Owner». Die E-Mail schreibst du selbst: Der Knopf öffnet Gmail mit ihrer Adresse.</p>`);
+    <p class="note">${a.status === "Angenommen" ? "«E-Mail schreiben» öffnet Gmail mit der Zusage: Abgabe-Datum aus dem Monat und ihr persönlicher Link für Zeitfenster und Auszahlung." : a.status === "Absage" ? "«E-Mail schreiben» öffnet Gmail mit einer höflichen Absage." : "«Annehmen» legt sie als Owner an (80 % / 20 %) und berechnet das Abgabe-Datum aus ihrem Wunschmonat."}</p>`);
 }
 async function acceptAnm(id) {
   const a = ANM.find(x => x.id === id); if (!a) return;
+  let monat = a.wunsch_monat;
+  if (!monat) { monat = askMonth(); if (!monat) return; }
+  const plan = { verkaufs_monat: monat, abgabe_datum: iso(ablauf(monat).abgabe) };
   let ownerId = a.owner_id;
   if (!ownerId) {
-    const o = await sb.from("owners").insert({ voller_name: [a.vorname, a.nachname].filter(Boolean).join(" "), profilname: a.vorname, email: a.email, telefon: a.telefon, instagram: a.instagram, provision_prozent: OWNER_AF, notiz: [a.groesse_oben && "oben " + a.groesse_oben, a.groesse_unten && "unten " + a.groesse_unten].filter(Boolean).join(" · ") || null }).select().single();
+    const o = await sb.from("owners").insert({ voller_name: [a.vorname, a.nachname].filter(Boolean).join(" "), profilname: a.vorname, email: a.email, telefon: a.telefon, instagram: a.instagram, provision_prozent: OWNER_AF, notiz: [a.groesse_oben && "oben " + a.groesse_oben, a.groesse_unten && "unten " + a.groesse_unten].filter(Boolean).join(" · ") || null, ...plan }).select().single();
     if (o.error) return toast(nice(o.error), 5000);
     OWNERS.push(o.data); ownerId = o.data.id;
+  } else {
+    const o = await sb.from("owners").update(plan).eq("id", ownerId).select().single();
+    if (!o.error) OWNERS = OWNERS.map(x => x.id === ownerId ? o.data : x);
   }
-  const r = await sb.from("anmeldungen").update({ status: "Angenommen", owner_id: ownerId, status_monat: a.wunsch_monat, bearbeitet_am: new Date().toISOString() }).eq("id", id).select().single();
+  const r = await sb.from("anmeldungen").update({ status: "Angenommen", owner_id: ownerId, status_monat: monat, bearbeitet_am: new Date().toISOString() }).eq("id", id).select().single();
   if (r.error) return toast(nice(r.error), 5000);
-  ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast(`Angenommen · ${ownerId} angelegt`);
+  ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast(`Angenommen · ${ownerId} · Abgabe ${kurzD(pd(plan.abgabe_datum))}`);
 }
 async function rejectAnm(id) {
   if (!confirm("Diese Anmeldung ablehnen?")) return;
@@ -235,10 +371,7 @@ async function rejectAnm(id) {
   if (r.error) return toast(nice(r.error), 5000);
   ANM = ANM.map(x => x.id === id ? r.data : x); renderAll(); anmPanel(r.data); toast("Abgelehnt");
 }
-function mailTo(to, name) {
-  const body = `Hallo ${name || ""}\n\n\n\nLiebe Grüsse\nYesim & Anastasia · Secondhand among Friends`;
-  window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(TEAM_MAIL)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent("Secondhand among Friends")}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
-}
+function mailTo(to, name) { gmail(to, "Secondhand among Friends", `Hallo ${name || ""}\n\n\n\n${SIGN}`); }
 
 /* ---------- FINANZEN (Buchhaltung) ---------- */
 let FIN_M = "";
@@ -289,6 +422,10 @@ document.addEventListener("click", e => {
   const ac = t.closest("[data-accept]"); if (ac) acceptAnm(ac.dataset.accept);
   const rj = t.closest("[data-reject]"); if (rj) rejectAnm(rj.dataset.reject);
   const m = t.closest("[data-mail]"); if (m) mailTo(m.dataset.mail, m.dataset.name);
+  const zu = t.closest("[data-zusage]"); if (zu) { const o = OWNERS.find(x => x.id === zu.dataset.zusage); if (o) mailZusage(o); }
+  const stt = t.closest("[data-status]"); if (stt) { const o = OWNERS.find(x => x.id === stt.dataset.status); if (o) mailStatus(o); }
+  const ab = t.closest("[data-absage]"); if (ab) { const x = ANM.find(y => y.id === ab.dataset.absage); if (x) mailAbsage(x); }
+  const mo = t.closest("[data-monat]"); if (mo) setMonth(mo.dataset.monat);
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
 boot();

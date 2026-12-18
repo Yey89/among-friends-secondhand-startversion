@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Dein Owner-Monat · Secondhand among Friends</title>
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bk:#111;--wh:#F7F5EF;--ro:#F4B6E2;--li:#D6F24B;--bl:#2323FF;--bb:#C9DDF2}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--wh);color:var(--bk);font-family:"IBM Plex Mono",monospace;font-size:15px;line-height:1.5}
+.wrap{max-width:640px;margin:0 auto;padding:22px 20px 60px}
+header{display:flex;justify-content:space-between;align-items:center}header img{width:150px}
+.lang button{background:none;border:1.5px solid var(--bk);border-radius:30px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}.lang button.on{background:var(--bk);color:var(--wh)}
+h1{font-family:Archivo,sans-serif;font-stretch:125%;font-weight:800;font-size:40px;line-height:1;margin:34px 0 10px;letter-spacing:-.02em}
+h2{font-family:Archivo,sans-serif;font-stretch:125%;font-weight:800;font-size:19px;margin:0 0 8px;display:flex;gap:10px;align-items:center}
+h2 span{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--bk);color:var(--wh);font-size:13px;align-items:center;justify-content:center;flex:none}
+.box{border-radius:14px;padding:18px;margin:18px 0}
+.ro{background:var(--ro)}.li{background:var(--li)}.bb{background:var(--bb)}.bk{background:var(--bk);color:var(--wh)}
+.date{font-weight:600}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.slots button,.choice button{font:inherit;border:2px solid var(--bk);background:var(--wh);border-radius:30px;padding:9px 10px;cursor:pointer}
+.slots button[aria-pressed=true],.choice button[aria-pressed=true]{background:var(--bk);color:var(--wh)}
+.slots button:disabled{opacity:.35;text-decoration:line-through;cursor:not-allowed}
+.choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+label{display:block;margin-top:12px;font-size:13px}input{width:100%;font:inherit;padding:10px 12px;border:2px solid var(--bk);border-radius:10px;background:var(--wh);margin-top:4px}
+.btn{font:inherit;font-weight:600;background:var(--bk);color:var(--wh);border:0;border-radius:30px;padding:12px 22px;cursor:pointer;margin-top:16px;text-decoration:none;display:inline-block}
+.btn.ghost{background:none;color:var(--bk);border:2px solid var(--bk)}
+.err{color:#c00;min-height:1.2em;font-size:13px;margin:8px 0 0}
+.ok{font-weight:600}
+ul{padding-left:18px;margin:6px 0}small{font-size:12px}
+footer{margin-top:40px;font-size:12px;letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="img/logo.svg" alt="Secondhand among Friends"><div class="lang"><button data-l="de">DE</button> <button data-l="en">EN</button></div></header>
+  <div id="msg"><h1 data-t="laden"></h1></div>
+  <main id="main" hidden>
+    <h1 id="hallo"></h1>
+    <p id="intro"></p>
+
+    <section class="box ro">
+      <h2><span>1</span><b data-t="t1"></b></h2>
+      <p class="date" id="abgabeTxt"></p>
+      <p data-t="t1info"></p>
+      <div class="slots" id="slots"></div>
+    </section>
+
+    <section class="box li">
+      <h2><span>2</span><b data-t="t2"></b></h2>
+      <div class="choice" id="art">
+        <button type="button" data-v="TWINT" data-t="twint"></button>
+        <button type="button" data-v="Bank" data-t="bank"></button>
+      </div>
+      <div id="twintBox" hidden><label><span data-t="twintNr"></span><input id="twintNr" type="tel" autocomplete="tel" inputmode="tel" placeholder="079 123 45 67"></label><small id="twintHint"></small></div>
+      <p id="bankInfo" hidden data-t="bankInfo"></p>
+    </section>
+
+    <button class="btn" id="save" data-t="save"></button>
+    <p class="err" id="err"></p>
+    <div id="done" class="box bb" hidden>
+      <p class="ok" id="doneTxt"></p>
+      <a class="btn" id="gcal" target="_blank" rel="noopener" data-t="gcal"></a>
+      <button class="btn ghost" id="ics" type="button" data-t="ics"></button>
+    </div>
+
+    <section class="box bb" id="teileBox" hidden>
+      <h2><span>3</span><b data-t="t3"></b></h2>
+      <div id="teile"></div>
+      <div id="wahlBox">
+        <p data-t="wahlQ"></p>
+        <div class="choice" id="wahl">
+          <button type="button" data-v="Abholen" id="wAb"></button>
+          <button type="button" data-v="Ueberlassen" data-t="wUe"></button>
+        </div>
+        <p><small data-t="wUeInfo"></small></p>
+        <p class="ok" id="wahlOk"></p>
+      </div>
+    </section>
+  </main>
+  <footer>SECONDHAND AMONG FRIENDS · JOSY, NEUE HARD 10, 8005 ZÜRICH · SEC.AMONGFRIENDS@GMAIL.COM · @SEC.AMONGFRIENDS</footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="owner.js?v=1"></script>
+</body>
+</html>
