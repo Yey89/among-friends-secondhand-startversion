@@ -167,7 +167,7 @@ async function sellItem(id) {
 }
 
 /* ---------- Daten-Helfer (Monatsablauf) ---------- */
-// Ablauf: Abgabe = Sonntag nach dem letzten Samstag des Vormonats · Verkauf ab 1. Mittwoch · Ende letzter Samstag · Abholung Sonntag danach
+// Ablauf: Abgabe = Sonntag nach dem letzten Samstag des Vormonats · Verkauf ab Mittwoch danach · Ende letzter Samstag des Monats · Abholung Sonntag danach
 const pd = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d || 1); };
 const iso = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : null;
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -175,9 +175,8 @@ const lastSat = (y, m0) => { let d = new Date(y, m0 + 1, 0); while (d.getDay() !
 function ablauf(monat) {
   const m = pd(monat); if (!m) return null;
   const y = m.getFullYear(), mo = m.getMonth();
-  let start = new Date(y, mo, 1); while (start.getDay() !== 3) start = addD(start, 1);
-  const ende = lastSat(y, mo);
-  return { abgabe: addD(lastSat(y, mo - 1), 1), start, ende, abholung: addD(ende, 1), status: addD(ende, -3) };
+  const abgabe = addD(lastSat(y, mo - 1), 1), ende = lastSat(y, mo);
+  return { abgabe, start: addD(abgabe, 3), ende, abholung: addD(ende, 1), status: addD(ende, -3) };
 }
 const WT = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const langD = d => d ? `${WT[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]} ${d.getFullYear()}` : "–";
@@ -238,7 +237,7 @@ ${SIGN}`);
 function mailStatus(o) {
   const ab = ablauf(o.verkaufs_monat); if (!ab) return toast("Bitte zuerst den Monat setzen.", 4000);
   const its = ITEMS.filter(i => i.owner_id === o.id);
-  const sold = its.filter(i => i.status === "Verkauft" && (!i.verkauf_datum || i.verkauf_datum >= iso(ab.abgabe)));
+  const sold = its.filter(i => i.status === "Verkauft" && (!i.ausbezahlt_am || (i.verkauf_datum && i.verkauf_datum >= iso(ab.abgabe))));
   const left = its.filter(i => ["Verfügbar", "Reserviert"].includes(i.status));
   const sum = sold.reduce((s, i) => s + shares(i).owner, 0);
   gmail(o.email, `Dein Stand – noch 3 Tage bei Secondhand among Friends`,
@@ -295,7 +294,7 @@ function renderOwner() {
         ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
         <button class="ghost" data-monat="${o.id}">Monat</button>
         ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
-        ${s.open > 0 ? `<button class="btn ro" data-pay="${o.id}">Ausbezahlt</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
+        ${s.open > 0 ? `<button class="ghost" data-pay="${o.id}" title="Erst klicken, wenn ihr das Geld überwiesen habt">als ausbezahlt markieren</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
     </table>`;
 }
 async function payOwner(id) {

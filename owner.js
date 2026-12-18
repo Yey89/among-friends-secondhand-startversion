@@ -70,9 +70,9 @@ function render() {
   } else $("done").hidden = true;
   // Teile + Wahl: ab Verkaufsstart sichtbar
   if (monat) {
-    let start = new Date(monat.getFullYear(), monat.getMonth(), 1); while (start.getDay() !== 3) start = addD(start, 1);
+    // sichtbar, sobald Teile erfasst sind (ab der Abgabe) bis kurz nach der Abholung
     const ende = lastSat(monat.getFullYear(), monat.getMonth()), abhol = addD(ende, 1), now = new Date();
-    const show = now >= start && now <= addD(abhol, 1);
+    const show = D.teile.length > 0 && now <= addD(abhol, 1);
     $("teileBox").hidden = !show;
     if (show) {
       const sold = D.teile.filter(x => x.status === "Verkauft"), left = D.teile.filter(x => x.status !== "Verkauft");
