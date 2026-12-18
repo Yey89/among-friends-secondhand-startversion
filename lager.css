@@ -67,3 +67,5 @@ a.ghost{color:var(--bk)}
 
 .ghost:disabled{opacity:.35;cursor:not-allowed}
 .st.Holt{background:var(--ro)}.st.Überlassen{background:var(--bl);color:var(--wh)}.st.Abgeholt{background:#ddd}
+.lnk{background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer;color:inherit}
+.alert{background:var(--ro);border-radius:12px;padding:12px 16px;margin:14px 0}.alert .btn{margin:4px 2px}

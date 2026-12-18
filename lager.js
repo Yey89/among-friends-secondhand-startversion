@@ -26,7 +26,7 @@ const monthLabel = d => { if (!d) return "–"; const x = new Date(d); return MO
 function toast(t, ms = 2600) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms); }
 function nice(e) { const m = (e && e.message) || String(e); return /fetch|network/i.test(m) ? "Keine Verbindung." : m; }
 
-let ITEMS = [], OWNERS = [], ANM = [], EIN = [], URLS = {}, TAB = "teile", FILTER = "alle";
+let ITEMS = [], OWNERS = [], ANM = [], EIN = [], URLS = {}, TAB = "teile", FILTER = "alle", OWNER_F = null;
 
 /* ---------- Anteile ---------- */
 function shares(it) {
@@ -76,6 +76,7 @@ async function loadAll() {
 const thumb = p => p ? URLS["thumbs/" + p] || URLS[p] || "" : "";
 function renderAll() {
   $("anmCount").textContent = ANM.filter(a => a.status === "Neu").length || "";
+  $("ownCount").textContent = statusFaellig().length || "";
   renderTeile(); renderOwner(); renderAnm(); renderFin(); window.FINANZPLAN.render($("t-plan"));
 }
 document.getElementById("tabs").addEventListener("click", e => {
@@ -94,10 +95,11 @@ $("panel").addEventListener("click", e => { if (e.target === $("panel") || e.tar
 function renderTeile() {
   const FIL = { alle: () => true, aktiv: i => IM_LADEN.includes(i.status), verkauft: i => i.status === "Verkauft", holtab: i => i.status === "Holt ab", abgeholt: i => i.status === "Abgeholt", ueberlassen: i => i.status === "Überlassen" };
   const f = FIL[FILTER] || FIL.alle;
-  const list = ITEMS.filter(f);
+  const base = OWNER_F ? ITEMS.filter(i => i.owner_id === OWNER_F) : ITEMS;
+  const list = base.filter(f);
   $("t-teile").innerHTML = `
-    <div class="bar"><h2 class="grow" style="margin:0">Teile</h2>
-      <div class="chips">${[["alle", "Alle"], ["aktiv", "Verfügbar"], ["verkauft", "Verkauft"], ["ueberlassen", "Überlassen"], ["holtab", "Holt ab"], ["abgeholt", "Abgeholt"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t} <small>${ITEMS.filter(FIL[k]).length}</small></button>`).join("")}</div>
+    <div class="bar"><h2 class="grow" style="margin:0">Teile${OWNER_F ? ` von ${esc(ownerName(OWNER_F))} <button class="ghost" data-ownerf-x style="font-size:.8rem;vertical-align:middle">alle Owner ×</button>` : ""}</h2>
+      <div class="chips">${[["alle", "Alle"], ["aktiv", "Verfügbar"], ["verkauft", "Verkauft"], ["ueberlassen", "Überlassen"], ["holtab", "Holt ab"], ["abgeholt", "Abgeholt"]].map(([k, t]) => `<button data-filter="${k}" class="${k === FILTER ? "on" : ""}">${t} <small>${base.filter(FIL[k]).length}</small></button>`).join("")}</div>
       <button class="btn" data-new-item>+ Neues Teil</button></div>
     <div class="grid">${list.map(i => `<button class="it" data-item="${i.id}"><div class="ph">${thumb(i.foto_pfad) ? `<img src="${esc(thumb(i.foto_pfad))}" alt="" loading="lazy">` : ""}</div>
       <div class="b"><b>${esc(i.titel || i.nr)}</b>${esc(i.nr)} · ${esc(i.groesse || "–")} · ${i.preis != null ? chf(i.preis) : "–"}<br>${esc(ownerName(i.owner_id))}<br><span class="st ${esc(i.status)}">${esc(i.status)}</span></div></button>`).join("") || "<p>Keine Teile.</p>"}</div>`;
@@ -258,6 +260,7 @@ function mailStatus(o) {
   const sold = its.filter(i => i.status === "Verkauft" && (!i.ausbezahlt_am || (i.verkauf_datum && i.verkauf_datum >= iso(ab.abgabe))));
   const left = its.filter(i => IM_LADEN.includes(i.status));
   const sum = sold.reduce((s, i) => s + shares(i).owner, 0);
+  sb.from("owners").update({ status_mail_am: new Date().toISOString() }).eq("id", o.id).select().single().then(r => { if (r.data) { OWNERS = OWNERS.map(x => x.id === o.id ? r.data : x); renderAll(); } });
   gmail(o.email, `Deine Runde endet bald – bitte abholen oder überlassen wählen`,
 `Hallo ${firstName(o)}
 
@@ -288,6 +291,17 @@ function ownerStats(o) {
   const earned = sold.reduce((s, i) => s + shares(i).owner, 0), open = sold.filter(i => !i.ausbezahlt_am).reduce((s, i) => s + shares(i).owner, 0);
   return { total: its.length, inShop: its.filter(i => IM_LADEN.includes(i.status)).length, holtAb: its.filter(i => i.status === "Holt ab").length, ueberlassen: its.filter(i => i.status === "Überlassen").length, sold: sold.length, earned, open };
 }
+// Status-Mails fällig: vom Mittwoch vor Rundenende bis Samstag
+function statusFaellig() {
+  const h = iso(new Date());
+  return OWNERS.filter(o => { const ab = ablauf(o.abgabe_datum); if (!ab || !o.email) return false;
+    const offen = ITEMS.some(i => i.owner_id === o.id);
+    return offen && h >= iso(ab.status) && h <= iso(ab.ende) && !(o.status_mail_am && o.status_mail_am.slice(0, 10) >= iso(ab.status)); });
+}
+function erinnerungLink() {
+  // wiederkehrende Erinnerung: jeden 4. Mittwoch (3 Tage vor Rundenende), ab 24.03.2027, 10 Uhr
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=${encodeURIComponent(TEAM_MAIL)}&text=${encodeURIComponent("Status-Mails an Owner schicken (Lager → Owner)")}&dates=20270324T100000/20270324T103000&ctz=Europe/Zurich&recur=${encodeURIComponent("RRULE:FREQ=WEEKLY;INTERVAL=4")}&details=${encodeURIComponent("Im Lager unter Owner bei jeder Owner auf «Status-Mail» klicken. Runde endet am Samstag, Abholung Sonntag 9.30–11.30.")}`;
+}
 function termine() {
   const heute = iso(new Date());
   const tage = [...new Set(OWNERS.filter(o => o.abgabe_datum && o.abgabe_datum >= heute).map(o => o.abgabe_datum))].sort();
@@ -305,15 +319,17 @@ function renderOwner() {
     <div class="cards"><div class="kpi ro"><small>Noch auszuzahlen, alle Owner</small><b>${chf(openTotal)}</b></div>
       <div class="kpi"><small>Owner</small><b>${os.length}</b></div>
       ${self ? `<div class="kpi li"><small>Eigene Teile verkauft (100 % uns)</small><b>${selfSold.length} · ${chf(selfSold.reduce((s, i) => s + (Number(i.verkauf_preis) || 0), 0))}</b></div>` : ""}</div>
+    ${(() => { const f = statusFaellig(); return f.length ? `<div class="alert"><b>Status-Mails fällig (${f.length})</b> – die Runde endet am Samstag. ${f.map(o => `<button class="btn" data-status="${o.id}">${esc(firstName(o))}</button>`).join(" ")}</div>` : ""; })()}
+    <p><small><a href="${esc(erinnerungLink())}" target="_blank" rel="noopener">⏰ Erinnerung für die Status-Mails in Google Kalender eintragen (jeden 4. Mittwoch)</a></small></p>
     ${termine()}
     <table class="t"><tr><th>Owner</th><th>Runde · Abgabe</th><th>Auszahlung</th><th>Unverkauft</th><th class="n">Teile</th><th class="n">Verkauft</th><th class="n">Offen</th><th></th></tr>
     ${os.map(o => { const s = ownerStats(o), cl = calLink(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)} · ${esc(o.email || "")}</small></td>
       <td>${o.abgabe_datum || o.verkaufs_monat ? `<b>${rundeLabel(o.abgabe_datum || o.verkaufs_monat)}</b><br><small>Abgabe ${kurzD(ablauf(o.abgabe_datum || o.verkaufs_monat).abgabe)} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : "<small>keine Runde</small>"}</td>
       <td>${o.auszahlung_art === "TWINT" ? `TWINT<br><small>${esc(o.twint_nummer || "")}</small>` : o.auszahlung_art === "Bank" ? "Bank<br><small>bei Abgabe verlangen</small>" : "<small>offen</small>"}</td>
       <td>${o.wahl_unverkauft === "Abholen" ? "holt ab" : o.wahl_unverkauft === "Ueberlassen" ? "überlässt uns" : "<small>–</small>"}${s.holtAb ? `<br><small>${s.holtAb} Teile bereitlegen</small>` : ""}${s.ueberlassen ? `<br><small>${s.ueberlassen} Teile überlassen</small>` : ""}</td>
-      <td class="n">${s.total}<br><small>${s.inShop} im Laden</small></td><td class="n">${s.sold}</td><td class="n"><b>${chf(s.open)}</b></td>
+      <td class="n"><button class="lnk" data-show="${o.id}|alle">${s.total}</button><br><small><button class="lnk" data-show="${o.id}|aktiv">${s.inShop} im Laden</button></small></td><td class="n"><button class="lnk" data-show="${o.id}|verkauft">${s.sold}</button></td><td class="n"><b>${chf(s.open)}</b></td>
       <td class="acts-s">
-        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail</button>` : ""}
+        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail${o.status_mail_am ? ` <small>✓ ${fmtD(o.status_mail_am)}</small>` : ""}</button>` : ""}
         ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
         ${s.holtAb ? `<button class="btn li" data-abgeholt="${o.id}">abgeholt ✓</button>` : ""}
         ${s.inShop && o.wahl_unverkauft ? `<button class="ghost" data-abschluss="${o.id}" title="Normalerweise automatisch am Sonntag nach Verkaufsende">Runde jetzt abschliessen</button>` : ""}
@@ -472,6 +488,8 @@ document.addEventListener("click", e => {
   const mo = t.closest("[data-monat]"); if (mo) setMonth(mo.dataset.monat);
   const ag = t.closest("[data-abgeholt]"); if (ag) markAbgeholt(ag.dataset.abgeholt);
   const abs = t.closest("[data-abschluss]"); if (abs) rundeAbschliessen(abs.dataset.abschluss);
+  const sh = t.closest("[data-show]"); if (sh) { const [oid, fl] = sh.dataset.show.split("|"); OWNER_F = oid; FILTER = fl; document.querySelector('#tabs [data-tab="teile"]').click(); renderTeile(); }
+  if (t.closest("[data-ownerf-x]")) { OWNER_F = null; renderTeile(); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
 boot();
