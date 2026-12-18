@@ -26,7 +26,7 @@ const monthLabel = d => { if (!d) return "–"; const x = new Date(d); return MO
 function toast(t, ms = 2600) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms); }
 function nice(e) { const m = (e && e.message) || String(e); return /fetch|network/i.test(m) ? "Keine Verbindung." : m; }
 
-let ITEMS = [], OWNERS = [], ANM = [], EIN = [], URLS = {}, TAB = "teile", FILTER = "alle", OWNER_F = null;
+let ITEMS = [], OWNERS = [], ANM = [], EIN = [], GESCH = [], URLS = {}, TAB = "teile", FILTER = "alle", OWNER_F = null;
 
 /* ---------- Anteile ---------- */
 function shares(it) {
@@ -59,14 +59,15 @@ async function start() {
 }
 async function loadAll() {
   await sb.rpc("saf_runden_abschliessen");   // Rundenende: unverkaufte Teile umstellen (läuft auch stündlich in der Datenbank)
-  const [it, ow, an, ei] = await Promise.all([
+  const [it, ow, an, ei, ge] = await Promise.all([
     sb.from("items").select("*").order("nr_num", { ascending: false }),
     sb.from("owners").select("*").order("id"),
     sb.from("anmeldungen").select("*").order("created_at", { ascending: false }),
-    sb.from("einnahmen").select("*").order("datum", { ascending: false })
+    sb.from("einnahmen").select("*").order("datum", { ascending: false }),
+    sb.from("owner_geschichten").select("*").order("nr")
   ]);
   if (it.error) toast(nice(it.error), 5000);
-  ITEMS = it.data || []; OWNERS = ow.data || []; ANM = an.data || []; EIN = ei.data || [];
+  ITEMS = it.data || []; OWNERS = ow.data || []; ANM = an.data || []; EIN = ei.data || []; GESCH = ge.data || [];
   const paths = ITEMS.map(i => i.foto_pfad).filter(Boolean);
   for (let i = 0; i < paths.length; i += 100) {
     const r = await sb.storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100).map(p => "thumbs/" + p), 60 * 60 * 8);
@@ -76,7 +77,7 @@ async function loadAll() {
 const thumb = p => p ? URLS["thumbs/" + p] || URLS[p] || "" : "";
 function renderAll() {
   $("anmCount").textContent = ANM.filter(a => a.status === "Neu").length || "";
-  $("ownCount").textContent = statusFaellig().length || "";
+  $("ownCount").textContent = (statusFaellig().length + erinnerungFaellig().length) || "";
   renderTeile(); renderOwner(); renderAnm(); renderFin(); window.FINANZPLAN.render($("t-plan"));
 }
 document.getElementById("tabs").addEventListener("click", e => {
@@ -124,6 +125,9 @@ function itemForm(i) {
       <label>Art<select id="i-stufe"><option value="Stange" ${i.stufe !== "Upcycling" ? "selected" : ""}>Normal</option><option value="Upcycling" ${i.stufe === "Upcycling" ? "selected" : ""}>Upcycling</option></select></label>
       <label>Designer:in (Collab)<input id="i-collab" value="${esc(i.collab_designer || "")}" placeholder="leer = keine Collab"></label>
       <label>Status<select id="i-status">${opt(STATUSES.includes(i.status) || !i.status ? STATUSES : STATUSES.concat(i.status), i.status || "Verfügbar")}</select></label>
+      <label class="full">Geschichte <small>(erscheint im Shop)</small><textarea id="i-geschichte" rows="3" maxlength="600">${esc(i.geschichte || "")}</textarea></label>
+      <div class="full" id="g-pick"></div>
+      <input type="hidden" id="i-gnr" value="${i.geschichte_nr || ""}">
       <label class="full">Notiz<textarea id="i-notiz" rows="2">${esc(i.notiz || "")}</textarea></label>
       <div class="full note">Aufteilung: <b>${esc(s.rule)}</b>${i.preis ? ` · bei ${chf(i.verkauf_preis || i.preis)}: Owner ${chf(s.owner)}${s.designer ? `, Designer:in ${chf(s.designer)}` : ""}, wir ${chf(s.af)}` : ""}</div>
       <div class="full acts"><button class="btn" type="submit">Speichern</button>
@@ -132,6 +136,14 @@ function itemForm(i) {
       </div>
     </form>`);
   $("itemForm").addEventListener("submit", e => { e.preventDefault(); saveItem(i); });
+  const pick = () => {
+    const oid = $("i-owner").value, o = OWNERS.find(x => x.id === oid);
+    const gs = o ? GESCH.filter(g => g.owner_id === oid && g.runde === o.abgabe_datum) : [];
+    const used = new Set(ITEMS.filter(x => x.owner_id === oid && x.id !== i.id && x.geschichte_nr).map(x => x.geschichte_nr));
+    $("g-pick").innerHTML = gs.length ? `<small>Geschichten von ${esc(firstName(o))} – antippen zum Übernehmen:</small><div class="gpick">${gs.map(g => `<button type="button" class="gp ${used.has(g.nr) ? "used" : ""}" data-gnr="${g.nr}" data-gtxt="${esc(g.text)}"><b>${g.nr}</b> ${esc(g.text)}${used.has(g.nr) ? " <small>(schon vergeben)</small>" : ""}</button>`).join("")}</div>` : "";
+  };
+  pick(); $("i-owner").addEventListener("change", pick);
+  $("g-pick").addEventListener("click", e => { const b = e.target.closest("[data-gnr]"); if (!b) return; $("i-geschichte").value = b.dataset.gtxt; $("i-gnr").value = b.dataset.gnr; });
 }
 function resizeImage(file, max, q) {
   return new Promise((res, rej) => {
@@ -146,7 +158,7 @@ async function saveItem(i) {
   const v = id => { const x = $(id).value.trim(); return x === "" ? null : x; };
   const row = { titel: v("i-titel"), kategorie: v("i-kat"), groesse: v("i-groesse"), marke: v("i-marke"), material: v("i-material"), farben: v("i-farben"),
     preis: v("i-preis") == null ? null : Number(v("i-preis")), owner_id: $("i-owner").value, stufe: $("i-stufe").value, collab_designer: v("i-collab"),
-    status: $("i-status").value, notiz: v("i-notiz") };
+    status: $("i-status").value, notiz: v("i-notiz"), geschichte: v("i-geschichte"), geschichte_nr: v("i-geschichte") ? (Number($("i-gnr").value) || null) : null };
   try {
     const file = $("i-foto").files[0];
     if (file) {
@@ -285,6 +297,33 @@ ${ownerLink(o)}`}
 ${SIGN}`);
 }
 
+function mailErinnerung(o) {
+  const ab = ablauf(o.abgabe_datum || o.verkaufs_monat); if (!ab) return toast("Bitte zuerst die Runde setzen.", 4000);
+  sb.from("owners").update({ erinnerung_mail_am: new Date().toISOString() }).eq("id", o.id).select().single().then(r => { if (r.data) { OWNERS = OWNERS.map(x => x.id === o.id ? r.data : x); renderAll(); } });
+  gmail(o.email, `Bald ist es so weit – wir freuen uns auf dich!`,
+`Hallo ${firstName(o)}
+
+Am Sonntag ist es so weit: Wir können es kaum erwarten, dich und deine Stücke kennenzulernen!
+
+Dein Termin: ${langD(ab.abgabe)}${o.abgabe_slot ? ", " + slotTxt(o.abgabe_slot) : ", zwischen 11.30 und 14 Uhr"}
+im Josy, der Abteilung für Kreislaufwirtschaft der Stadt Zürich (Neue Hard 10, 8005 Zürich)
+
+Secondhand among Friends ist ein kuratierter Laden: Zu jedem Stück gehört bei uns eine Geschichte, die wir an die nächste Person weitergeben. Magst du zu jedem deiner Teile ein, zwei Sätze schreiben? Wo hast du es getragen, was hast du damit erlebt, warum darf es jetzt weiterziehen?
+Vielleicht ist das auch ein schöner Moment für dich, dich bewusst von deinen Stücken zu verabschieden.
+
+👉 Geschichten aufschreiben:
+${ownerLink(o)}
+
+Nummeriere deine Stücke von 1 bis 20, zum Beispiel mit einem kleinen Zettel. So können wir die Geschichten vor Ort schnell zuordnen. Wir probieren selbst noch aus, was am besten funktioniert – im Termin schauen wir es gemeinsam an.
+
+Bitte mitbringen:
+– deine Teile (bis zu 20, gewaschen)
+– CHF 50 Pauschale (bar, Karte oder TWINT)${o.auszahlung_art === "Bank" ? "\n– deine IBAN für die Auszahlung" : ""}
+
+Bis Sonntag!
+${SIGN}`);
+}
+
 /* ---------- OWNER ---------- */
 function ownerStats(o) {
   const its = ITEMS.filter(i => i.owner_id === o.id), sold = its.filter(i => i.status === "Verkauft");
@@ -292,6 +331,11 @@ function ownerStats(o) {
   return { total: its.length, inShop: its.filter(i => IM_LADEN.includes(i.status)).length, holtAb: its.filter(i => i.status === "Holt ab").length, ueberlassen: its.filter(i => i.status === "Überlassen").length, sold: sold.length, earned, open };
 }
 // Status-Mails fällig: vom Mittwoch vor Rundenende bis Samstag
+function erinnerungFaellig() {
+  const h = iso(new Date());
+  return OWNERS.filter(o => { if (!o.abgabe_datum || !o.email) return false; const ab = pd(o.abgabe_datum), von = iso(addD(ab, -3));
+    return h >= von && h <= o.abgabe_datum && !(o.erinnerung_mail_am && o.erinnerung_mail_am.slice(0, 10) >= von); });
+}
 function statusFaellig() {
   const h = iso(new Date());
   return OWNERS.filter(o => { const ab = ablauf(o.abgabe_datum); if (!ab || !o.email) return false;
@@ -300,7 +344,7 @@ function statusFaellig() {
 }
 function erinnerungLink() {
   // wiederkehrende Erinnerung: jeden 4. Mittwoch (3 Tage vor Rundenende), ab 24.03.2027, 10 Uhr
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=${encodeURIComponent(TEAM_MAIL)}&text=${encodeURIComponent("Status-Mails an Owner schicken (Lager → Owner)")}&dates=20270324T100000/20270324T103000&ctz=Europe/Zurich&recur=${encodeURIComponent("RRULE:FREQ=WEEKLY;INTERVAL=4")}&details=${encodeURIComponent("Im Lager unter Owner bei jeder Owner auf «Status-Mail» klicken. Runde endet am Samstag, Abholung Sonntag 9.30–11.30.")}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=${encodeURIComponent(TEAM_MAIL)}&text=${encodeURIComponent("Owner-Mail 3 «Abholen oder überlassen» schicken (Lager → Owner)")}&dates=20270324T100000/20270324T103000&ctz=Europe/Zurich&recur=${encodeURIComponent("RRULE:FREQ=WEEKLY;INTERVAL=4")}&details=${encodeURIComponent("Im Lager unter Owner bei jeder Owner auf «Status-Mail» klicken. Runde endet am Samstag, Abholung Sonntag 9.30–11.30.")}`;
 }
 function termine() {
   const heute = iso(new Date());
@@ -319,23 +363,23 @@ function renderOwner() {
     <div class="cards"><div class="kpi ro"><small>Noch auszuzahlen, alle Owner</small><b>${chf(openTotal)}</b></div>
       <div class="kpi"><small>Owner</small><b>${os.length}</b></div>
       ${self ? `<div class="kpi li"><small>Eigene Teile verkauft (100 % uns)</small><b>${selfSold.length} · ${chf(selfSold.reduce((s, i) => s + (Number(i.verkauf_preis) || 0), 0))}</b></div>` : ""}</div>
-    ${(() => { const f = statusFaellig(); return f.length ? `<div class="alert"><b>Status-Mails fällig (${f.length})</b> – die Runde endet am Samstag. ${f.map(o => `<button class="btn" data-status="${o.id}">${esc(firstName(o))}</button>`).join(" ")}</div>` : ""; })()}
-    <p><small><a href="${esc(erinnerungLink())}" target="_blank" rel="noopener">⏰ Erinnerung für die Status-Mails in Google Kalender eintragen (jeden 4. Mittwoch)</a></small></p>
+    ${(() => { const f = erinnerungFaellig(); return f.length ? `<div class="alert"><b>2 · Erinnerung &amp; Geschichten fällig (${f.length})</b> – Abgabe am Sonntag. ${f.map(o => `<button class="btn" data-erinnerung="${o.id}">${esc(firstName(o))}</button>`).join(" ")}</div>` : ""; })()}
+    ${(() => { const f = statusFaellig(); return f.length ? `<div class="alert"><b>3 · Abholen oder überlassen fällig (${f.length})</b> – die Runde endet am Samstag. ${f.map(o => `<button class="btn" data-status="${o.id}">${esc(firstName(o))}</button>`).join(" ")}</div>` : ""; })()}
+    <p><small><a href="${esc(erinnerungLink())}" target="_blank" rel="noopener">⏰ Erinnerung für Mail 3 «Abholen oder überlassen» in Google Kalender eintragen (jeden 4. Mittwoch)</a></small></p>
     ${termine()}
     <table class="t"><tr><th>Owner</th><th>Runde · Abgabe</th><th>Auszahlung</th><th>Unverkauft</th><th class="n">Teile</th><th class="n">Verkauft</th><th class="n">Offen</th><th></th></tr>
     ${os.map(o => { const s = ownerStats(o), cl = calLink(o); return `<tr><td><b>${esc(o.voller_name || o.profilname || o.id)}</b><br><small>${esc(o.id)} · ${esc(o.email || "")}</small></td>
-      <td>${o.abgabe_datum || o.verkaufs_monat ? `<b>${rundeLabel(o.abgabe_datum || o.verkaufs_monat)}</b><br><small>Abgabe ${kurzD(ablauf(o.abgabe_datum || o.verkaufs_monat).abgabe)} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : "<small>keine Runde</small>"}</td>
+      <td>${o.abgabe_datum || o.verkaufs_monat ? `<button class="lnk" data-monat="${o.id}" title="Runde ändern"><b>${rundeLabel(o.abgabe_datum || o.verkaufs_monat)}</b></button><br><small>Abgabe ${kurzD(ablauf(o.abgabe_datum || o.verkaufs_monat).abgabe)} · ${o.abgabe_slot ? slotTxt(o.abgabe_slot) : "Zeit noch offen"}</small>` : `<button class="lnk" data-monat="${o.id}"><small>Runde setzen</small></button>`}</td>
       <td>${o.auszahlung_art === "TWINT" ? `TWINT<br><small>${esc(o.twint_nummer || "")}</small>` : o.auszahlung_art === "Bank" ? "Bank<br><small>bei Abgabe verlangen</small>" : "<small>offen</small>"}</td>
       <td>${o.wahl_unverkauft === "Abholen" ? "holt ab" : o.wahl_unverkauft === "Ueberlassen" ? "überlässt uns" : "<small>–</small>"}${s.holtAb ? `<br><small>${s.holtAb} Teile bereitlegen</small>` : ""}${s.ueberlassen ? `<br><small>${s.ueberlassen} Teile überlassen</small>` : ""}</td>
       <td class="n"><button class="lnk" data-show="${o.id}|alle">${s.total}</button><br><small><button class="lnk" data-show="${o.id}|aktiv">${s.inShop} im Laden</button></small></td><td class="n"><button class="lnk" data-show="${o.id}|verkauft">${s.sold}</button></td><td class="n"><b>${chf(s.open)}</b></td>
       <td class="acts-s">
-        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-zusage="${o.id}">Zusage-Mail</button><button class="ghost" data-status="${o.id}">Status-Mail${o.status_mail_am ? ` <small>✓ ${fmtD(o.status_mail_am)}</small>` : ""}</button>` : ""}
-        ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender</a>` : ""}
+        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<button class="ghost" data-erinnerung="${o.id}">2 · Erinnerung &amp; Geschichten${o.erinnerung_mail_am ? ` <small>✓ ${fmtD(o.erinnerung_mail_am)}</small>` : ""}</button><button class="ghost" data-status="${o.id}">3 · Abholen oder überlassen${o.status_mail_am ? ` <small>✓ ${fmtD(o.status_mail_am)}</small>` : ""}</button>` : ""}
+        ${cl ? `<a class="ghost" href="${esc(cl)}" target="_blank" rel="noopener">Kalender (Abgabe)</a>` : ""}
         ${s.holtAb ? `<button class="btn li" data-abgeholt="${o.id}">abgeholt ✓</button>` : ""}
         ${s.inShop && o.wahl_unverkauft ? `<button class="ghost" data-abschluss="${o.id}" title="Normalerweise automatisch am Sonntag nach Verkaufsende">Runde jetzt abschliessen</button>` : ""}
-        <button class="ghost" data-monat="${o.id}">Runde</button>
-        ${o.email ? `<button class="ghost" data-mail="${esc(o.email)}" data-name="${esc(firstName(o))}">E-Mail</button>` : ""}
-        <button class="ghost" data-pay="${o.id}" ${s.open > 0 ? `title="Erst klicken, wenn ihr das Geld überwiesen habt"` : `disabled title="Noch nichts offen"`}>als ausbezahlt markieren</button></td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
+        <button class="ghost" data-pay="${o.id}" ${s.open > 0 ? `title="Erst klicken, wenn ihr das Geld überwiesen habt"` : `disabled title="Noch nichts offen"`}>als ausbezahlt markieren</button>
+        ${o.email && (o.abgabe_datum || o.verkaufs_monat) ? `<br><button class="lnk small" data-zusage="${o.id}">1 · Zusage nochmals öffnen</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8">Noch keine Owner.</td></tr>`}
     </table>`;
 }
 async function payOwner(id) {
@@ -482,6 +526,7 @@ document.addEventListener("click", e => {
   const ac = t.closest("[data-accept]"); if (ac) acceptAnm(ac.dataset.accept);
   const rj = t.closest("[data-reject]"); if (rj) rejectAnm(rj.dataset.reject);
   const m = t.closest("[data-mail]"); if (m) mailTo(m.dataset.mail, m.dataset.name);
+  const er = t.closest("[data-erinnerung]"); if (er) { const o = OWNERS.find(x => x.id === er.dataset.erinnerung); if (o) mailErinnerung(o); }
   const zu = t.closest("[data-zusage]"); if (zu) { const o = OWNERS.find(x => x.id === zu.dataset.zusage); if (o) mailZusage(o); }
   const stt = t.closest("[data-status]"); if (stt) { const o = OWNERS.find(x => x.id === stt.dataset.status); if (o) mailStatus(o); }
   const ab = t.closest("[data-absage]"); if (ab) { const x = ANM.find(y => y.id === ab.dataset.absage); if (x) mailAbsage(x); }

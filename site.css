@@ -72,3 +72,5 @@ h1.page{font-size:clamp(64px,9vw,140px)}
  .nav nav.open{display:flex}.nav nav a{padding:14px 20px}.brand img{height:42px}
  .detail{grid-template-columns:1fr}.row2{grid-template-columns:1fr}.foot div{align-items:flex-start}
 }
+
+.story{margin:10px 0 16px;padding:12px 14px;background:#F4B6E2;border-radius:12px;font-style:italic;line-height:1.5}.story small{display:block;margin-top:6px;font-style:normal;font-size:.75rem;opacity:.75}

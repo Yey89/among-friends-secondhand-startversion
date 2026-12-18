@@ -36,7 +36,7 @@ async function signPaths(paths) {
 }
 async function loadPieces() {
   if (PIECES) return renderPieces();
-  const { data, error } = await sb.from("items").select("id,nr,nr_num,titel,kategorie,groesse,marke,preis,status,foto_pfad,zustand,material,farben")
+  const { data, error } = await sb.from("items").select("id,nr,nr_num,titel,kategorie,groesse,marke,preis,status,foto_pfad,zustand,material,farben,geschichte")
     .eq("status", "Verfügbar").order("nr_num", { ascending: false });
   if (error) { $("grid").innerHTML = `<p class="small">Pieces could not be loaded right now. Please try again later.</p>`; return; }
   PIECES = data || [];
@@ -64,6 +64,7 @@ async function openPiece(id) {
   const big = URLS[p.foto_pfad] || img(p.foto_pfad);
   $("modalBody").innerHTML = `<div class="detail">${big ? `<img src="${esc(big)}" alt="">` : `<div></div>`}
     <div class="d-b"><h3>${esc(p.titel || p.nr)}</h3>
+    ${p.geschichte ? `<blockquote class="story">“${esc(p.geschichte)}”<small>– the story of its last owner</small></blockquote>` : ""}
     <table class="facts">
       ${p.preis != null ? `<tr><th>price</th><td>${chf(p.preis)}</td></tr>` : ""}
       ${p.groesse ? `<tr><th>size</th><td>${esc(p.groesse)}</td></tr>` : ""}

@@ -36,6 +36,12 @@ const T = {
     wOk: { Abholen: d => `Danke! Wir legen deine Teile für die Abholung bereit: ${d}, 9.30–11.30 Uhr im ${ADR}.`, Ueberlassen: () => "Danke! Deine Teile bleiben bei uns. Wir melden uns, sobald daraus etwas Neues verkauft wird." },
     wMore: { Abholen: "Trag dir die Abholung bei Bedarf in deinen Kalender ein. Ansonsten kannst du diese Seite einfach schliessen.", Ueberlassen: "Du kannst diese Seite jetzt schliessen." },
     noDate: "Dein Abgabe-Datum ist noch nicht festgelegt. Wir melden uns bei dir.",
+    termin: (d, s) => `Dein Termin: ${d}, ${s} im ${ADR}.`,
+    tS: "die Geschichten deiner Stücke",
+    sIntro: "Secondhand among Friends ist ein kuratierter Laden: Zu jedem Stück gehört bei uns eine Geschichte, die wir an die nächste Person weitergeben. Magst du zu jedem deiner Teile ein, zwei Sätze schreiben? Wo hast du es getragen, was hast du damit erlebt, warum darf es jetzt weiterziehen? Vielleicht ist das auch ein schöner Moment, dich bewusst von deinen Stücken zu verabschieden.",
+    sNum: "Nummeriere deine Stücke von 1 bis 20, zum Beispiel mit einem kleinen Zettel. So können wir die Geschichten vor Ort schnell zuordnen. Wir probieren selbst noch aus, was am besten funktioniert – im Termin schauen wir es gemeinsam an.",
+    sPh: "z. B. Meine Lieblingsjacke für Konzerte – sie war bei jedem Festival dabei. Jetzt darf sie neue Abenteuer erleben.",
+    sAdd: "+ weiteres Stück", sOk: n => `Danke! ${n} Geschichten sind bei uns. Wir freuen uns auf Sonntag.`, eS: "Bitte schreib mindestens eine Geschichte.",
     wt: ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], mo: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
     slot: (a, b) => `${a.replace(":", ".")}–${b.replace(":", ".")} Uhr`, cal: "Abgabe bei Secondhand among Friends", cal2: "Abholung bei Secondhand among Friends" },
   en: { laden: "one moment …", fehlt: "This link doesn't work. Please use the link from our email or write to us: sec.amongfriends@gmail.com",
@@ -55,6 +61,12 @@ const T = {
     wOk: { Abholen: d => `Thank you! We'll have your pieces ready for pick-up: ${d}, 9.30–11.30 am at ${ADR}.`, Ueberlassen: () => "Thank you! Your pieces stay with us. We'll let you know when something new made from them sells." },
     wMore: { Abholen: "If you like, add the pick-up to your calendar. Otherwise you can simply close this page.", Ueberlassen: "You can close this page now." },
     noDate: "Your drop-off date isn't set yet. We'll get in touch.",
+    termin: (d, s) => `Your appointment: ${d}, ${s} at ${ADR}.`,
+    tS: "the stories of your pieces",
+    sIntro: "Secondhand among Friends is a curated shop: every piece comes with a story that we pass on to its next owner. Would you write one or two sentences about each of your pieces? Where did you wear it, what did you experience in it, why is it time to let it go? Maybe it's also a nice moment to consciously say goodbye to your pieces.",
+    sNum: "Number your pieces from 1 to 20, for example with a small note. That way we can match the stories quickly at drop-off. We're still trying out what works best – we'll look at it together during your appointment.",
+    sPh: "e.g. My favourite jacket for concerts – it came to every festival. Now it's ready for new adventures.",
+    sAdd: "+ another piece", sOk: n => `Thank you! We have ${n} stories. See you on Sunday.`, eS: "Please write at least one story.",
     wt: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], mo: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
     slot: (a, b) => `${a.replace(":", ".")}–${b.replace(":", ".")}`, cal: "Drop-off at Secondhand among Friends", cal2: "Pick-up at Secondhand among Friends" }
 };
@@ -65,7 +77,7 @@ const end = s => { const [h, m] = s.split(":").map(Number), t = h * 60 + m + 30;
 const longD = d => { const t = T[L]; return L === "de" ? `${t.wt[d.getDay()]}, ${d.getDate()}. ${t.mo[d.getMonth()]} ${d.getFullYear()}` : `${t.wt[d.getDay()]}, ${d.getDate()} ${t.mo[d.getMonth()]} ${d.getFullYear()}`; };
 const shortD = d => L === "de" ? `${d.getDate()}. ${T[L].mo[d.getMonth()]}` : `${d.getDate()} ${T[L].mo[d.getMonth()]}`;
 const money = n => (Math.round(n * 100) / 100).toFixed(2);
-let D = null, SLOT = null, ART = null, WAHL = null, EDIT1 = false, EDIT2 = false;
+let D = null, SLOT = null, ART = null, WAHL = null, EDIT1 = false, EDIT2 = false, JUST = false, NSTORY = 5;
 
 function gcalUrl(title, day, from, to) {
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${ymd(day)}T${from}/${ymd(day)}T${to}&ctz=Europe/Zurich&location=${encodeURIComponent(ADR)}`;
@@ -76,6 +88,15 @@ function icsDownload(title, day, from, to, name) {
     `SUMMARY:${title}`, "LOCATION:Josy\\, Neue Hard 10\\, 8005 Zürich", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
   const x = document.createElement("a"); x.href = url; x.download = name; document.body.appendChild(x); x.click(); x.remove();
+}
+function renderStories() {
+  const box = $("stories"), keep = {};
+  box.querySelectorAll("textarea").forEach(x => keep[x.dataset.nr] = x.value);
+  const have = {}; (D.geschichten || []).forEach(g => have[g.nr] = g.text);
+  const maxNr = Math.max(NSTORY, ...Object.keys(have).map(Number), ...Object.keys(keep).map(Number), 0);
+  NSTORY = Math.min(20, maxNr);
+  box.innerHTML = Array.from({ length: NSTORY }, (_, i) => i + 1).map(n => `<label class="story"><b>${n}</b><textarea data-nr="${n}" maxlength="600" placeholder="${n === 1 ? esc(T[L].sPh) : ""}">${esc(keep[n] != null ? keep[n] : (have[n] || ""))}</textarea></label>`).join("");
+  $("addStory").hidden = NSTORY >= 20;
 }
 function txt() {
   const t = T[L]; document.documentElement.lang = L;
@@ -95,7 +116,13 @@ function render() {
 
   if (!phase2) {
     const sent = !!D.abgabe_slot && !EDIT1;
-    $("p1form").hidden = sent; $("done").hidden = !sent;
+    $("p1form").hidden = sent; $("done").hidden = !(sent && JUST);
+    $("termin").hidden = $("storyBox").hidden = !(sent && !JUST);
+    if (sent && !JUST) {
+      $("terminTxt").textContent = t.termin(longD(ab), t.slot(D.abgabe_slot, end(D.abgabe_slot)));
+      $("gcal3").href = gcalUrl(t.cal, ab, D.abgabe_slot.replace(":", "") + "00", end(D.abgabe_slot).replace(":", "") + "00");
+      renderStories();
+    }
     $("abgabeTxt").textContent = longD(ab) + " · " + ADR;
     $("slots").innerHTML = SLOTS.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === SLOT}" ${D.belegt.includes(s) ? "disabled" : ""}>${t.slot(s, end(s))}</button>`).join("");
     document.querySelectorAll("#art button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === ART));
@@ -145,7 +172,20 @@ document.addEventListener("click", async e => {
   const s = e.target.closest("#slots button"); if (s && !s.disabled) { SLOT = s.dataset.s; render(); return; }
   const a = e.target.closest("#art button"); if (a) { ART = a.dataset.v; render(); return; }
   const w = e.target.closest("#wahl button"); if (w) { WAHL = w.dataset.v; render(); return; }
-  if (e.target.id === "edit") { EDIT1 = true; render(); return; }
+  if (e.target.id === "edit" || e.target.id === "edit3") { EDIT1 = true; JUST = false; render(); return; }
+  if (e.target.id === "addStory") { NSTORY = Math.min(20, NSTORY + 1); renderStories(); $("stories").lastElementChild.querySelector("textarea").focus(); return; }
+  if (e.target.id === "saveStories") {
+    $("errS").textContent = ""; $("okS").textContent = "";
+    const items = [...$("stories").querySelectorAll("textarea")].map(x => ({ nr: Number(x.dataset.nr), text: x.value.trim() })).filter(x => x.text);
+    if (!items.length) return $("errS").textContent = t.eS;
+    e.target.disabled = true;
+    const { data, error } = await sb.rpc("saf_owner_geschichten", { p_token: TOKEN, p_items: items });
+    e.target.disabled = false;
+    if (error || !data || !data.ok) return $("errS").textContent = t.eAllg;
+    D.geschichten = items; $("okS").textContent = t.sOk(data.anzahl);
+    e.target.textContent = t.saved; e.target.classList.add("sent");
+    return;
+  }
   if (e.target.id === "edit2") { EDIT2 = true; render(); return; }
   if (e.target.id === "save") {
     $("err").textContent = "";
@@ -162,7 +202,7 @@ document.addEventListener("click", async e => {
       return $("err").textContent = ({ belegt: t.eBelegt, twint: t.eTwint, slot: t.eSlot, art: t.eArt })[data.fehler] || t.eAllg;
     }
     const f = await fetchInfo(); if (f) { D = f; SLOT = D.abgabe_slot; ART = D.auszahlung_art; }
-    $("twintNr").value = ""; EDIT1 = false; render(); window.scrollTo({ top: 0, behavior: "smooth" });
+    $("twintNr").value = ""; EDIT1 = false; JUST = true; render(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
   if (e.target.id === "saveWahl") {
     $("errWahl").textContent = "";
@@ -175,5 +215,9 @@ document.addEventListener("click", async e => {
   }
   if (e.target.id === "ics" && D && D.abgabe_slot) icsDownload(t.cal, pd(D.abgabe_datum), D.abgabe_slot.replace(":", "") + "00", end(D.abgabe_slot).replace(":", "") + "00", "abgabe-among-friends.ics");
   if (e.target.id === "ics2" && D) icsDownload(t.cal2, addD(pd(D.abgabe_datum), 28), "093000", "113000", "abholung-among-friends.ics");
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "twintNr" && D) render();
+  if (e.target.closest && e.target.closest("#stories")) { const b = $("saveStories"); b.textContent = T[L].save; b.classList.remove("sent"); $("okS").textContent = ""; }
 });
 load();
